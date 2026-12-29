@@ -108,7 +108,8 @@ test("password reset takes an exclusive lock before asking, and revokes all old 
 test("backup restore refuses active connections, restores the selected state, revokes grants and pauses sends", async (t) => {
   const service = await fixture();
   t.after(() => service.dispose());
-  service.submit("client", { topic: "build", title: "first", content: "body" });
+  const input = { topic: "build", title: "first", content: "body", requestId: "restored" };
+  const original = service.submit("client", input);
   const backup = await cli(service.configPath, "backup", "create");
   service.submit("client", {
     topic: "build",
@@ -137,6 +138,9 @@ test("backup restore refuses active connections, restores the selected state, re
     logger: () => {},
   });
   t.after(() => reopened.close());
+  assert.equal(reopened.store.listTasks().length, 2);
+  assert.equal(reopened.getStatus("client", { requestId: "restored" }).status, "accepted");
+  assert.equal(reopened.submit("client", input).notificationId, original.notificationId);
   assert.equal(reopened.store.listTasks().length, 2);
   time = Date.now(); // Keep the task due date while testing the full restore pause.
   await reopened.close();

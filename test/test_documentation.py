@@ -17,7 +17,7 @@ def blocks(body):
 
 class DocumentationTests(unittest.TestCase):
     def test_bilingual_guides_share_structure_and_commands(self):
-        for name in ("README", "CHANGELOG", "docs/operations"):
+        for name in ("README", "CHANGELOG", "docs/operations", "docs/notifications"):
             with self.subTest(page=name):
                 en = (ROOT / (name + ".md")).read_text()
                 zh = (ROOT / (name + ".zh-CN.md")).read_text()

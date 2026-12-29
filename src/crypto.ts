@@ -35,6 +35,7 @@ export class Vault {
   private encryptionKey: Buffer;
   private oauthKey: Buffer;
   private destinationKey: Buffer;
+  private receiptKey: Buffer;
   readonly cookieKey: string;
   constructor(keyFile: string) {
     const text = readFileSync(keyFile, "utf8").trim();
@@ -47,6 +48,7 @@ export class Vault {
     this.encryptionKey = derive("field-encryption");
     this.oauthKey = derive("oauth-index");
     this.destinationKey = derive("destination-index");
+    this.receiptKey = derive("notification-receipts");
     this.cookieKey = derive("cookie-signing").toString("base64url");
   }
   encrypt(value: unknown, table: string, id: string, field: string) {
@@ -80,6 +82,36 @@ export class Vault {
         cipher.update(Buffer.from(content, "base64")),
         cipher.final(),
       ]).toString(),
+    );
+  }
+  private receiptDigest(
+    purpose: "request" | "owner",
+    clientId: string,
+    value: string,
+  ) {
+    return createHmac("sha256", this.receiptKey)
+      .update(JSON.stringify([purpose, clientId, value]))
+      .digest()
+      .subarray(0, 24)
+      .toString("base64url");
+  }
+  // The existing notification primary key doubles as a client-scoped receipt.
+  // Unkeyed calls are always distinct. Neither identifier embeds the raw client or request ID.
+  notificationId(clientId: string, requestId?: string) {
+    const nonce =
+      requestId === undefined
+        ? randomBytes(24).toString("base64url")
+        : this.receiptDigest("request", clientId, requestId);
+    return `nf2_${nonce}.${this.receiptDigest("owner", clientId, nonce)}`;
+  }
+  ownsNotification(clientId: string, notificationId: string) {
+    const parts = /^nf2_([A-Za-z0-9_-]{32})\.([A-Za-z0-9_-]{32})$/.exec(
+      notificationId,
+    );
+    if (!parts) return false;
+    return timingSafeEqual(
+      Buffer.from(parts[2]),
+      Buffer.from(this.receiptDigest("owner", clientId, parts[1])),
     );
   }
   oauthDigest(value: string) {

@@ -5,7 +5,13 @@ The notification delivery domain in Noticeflow. These terms describe domain conc
 ## Language
 
 **Notification**:
-A delivery request submitted by a caller with a Topic, title, and content. Two submissions with identical content are distinct Notifications.
+A delivery request submitted by a caller with a Topic, title, and content. Each unkeyed submission creates a new Notification. A replay of a retained request from the same client returns the original Notification.
+
+**Request ID**
+A client-generated identifier saved before submission and reused with identical arguments after an interruption.
+
+**Receipt**
+Confirmation that a Notification entered the queue. The client can use its Request ID or the server-issued Notification ID to check delivery progress.
 
 **Topic**:
 An exact-match routing key that determines the Targets for a Notification.

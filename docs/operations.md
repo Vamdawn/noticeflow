@@ -47,6 +47,8 @@ If any destination rejects the input during preparation, nothing is queued. Mess
 
 ## Inspect and retry deliveries
 
+Clients can [check their own receipts](notifications.md) before deciding to retry. Use the CLI below for older notifications, per-target results and manual recovery.
+
 Use the returned `notificationId` to find all deliveries with [tasks list](../README.md#usage). Use a delivery's own ID for `show` or `retry`. Maintenance commands print metadata only.
 
 ```sh
@@ -58,7 +60,7 @@ docker exec noticeflow node dist/main.js backup list --config /run/noticeflow/co
 
 For a time range, pass `--received-from` (inclusive) and `--received-before` (exclusive) to `tasks list` in UTC, for example `2026-10-31T00:00:00Z`. Both filters use notification reception time. After fixing a failure, replace `tasks show` with `tasks retry` only for a `failed_final` delivery. A retry can send another copy.
 
-- The queue allows 1,000 unfinished deliveries and four simultaneous sends. Limits are 120 calls per client and 20 send starts per webhook per rolling minute. Feishu's five-per-second limit is enforced by Feishu. Rate-limit responses can pause the entire destination across restarts and manual retries.
+- The queue allows 1,000 unfinished deliveries and four simultaneous sends. Each client can submit 120 times and check status 120 times per rolling minute. Each webhook allows 20 send starts per rolling minute. Feishu's five-per-second limit is enforced by Feishu. Rate-limit responses can pause the entire destination across restarts and manual retries.
 - Transient failures allow four recorded attempts with waits of 1, 5 and 15 minutes. Interrupted attempts can repeat without consuming this budget. Terminal records are kept for 90 days. Unfinished work is kept until it reaches a terminal state.
 
 ## Backups and offline maintenance

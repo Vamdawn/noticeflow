@@ -20,7 +20,7 @@ External Nginx: HTTPS termination and trusted forwarding
           |
           v
 Noticeflow process
-  +-- MCP endpoint --> Authorization --> Submission --> SQLite
+  +-- MCP endpoint --> Authorization --> Submission / status --> SQLite
   +-- OAuth discovery, authorization, tokens, administrator consent
   +-- Worker <--> SQLite --> Channel adapter --> WeCom or Feishu Webhook
   +-- Daily backup and retention maintenance
@@ -33,7 +33,7 @@ Temporary maintenance command --> File lock --> SQLite and data key
 | --- | --- |
 | [MCP handler](../src/http.ts) | SDK-managed protocol handling, tool discovery, structured results, and handler shutdown. |
 | [Authorization](../src/auth.ts) | OAuth metadata, client and callback validation, administrator consent, resource and scope checks. |
-| [Submission](../src/submit.ts) | Input validation, Topic resolution, channel preparation, and atomic acceptance. |
+| [Submission](../src/submit.ts) | Input validation, Topic resolution, channel preparation, atomic acceptance and client-scoped status checks. |
 | [Store](../src/store.ts) | Short transactions for acceptance, leases, quotas, cooldowns, and authorization persistence. |
 | [Worker](../src/worker.ts) | Delivery scheduling and result handling through the [Channel contract](../src/channel.ts). |
 | [Maintenance](../src/maintenance.ts) | Backup, exclusive recovery, password reset, and metadata-only task operations. |
@@ -48,22 +48,26 @@ Shutdown stops new ingress and delivery claims, closes MCP handlers to end activ
 
 ## Submission and delivery semantics
 
-The only MCP tool is `submit_notification(topic, title, content)`. Its input is a strict object with three nonempty strings and no extra fields. `topic` exactly matches a configured routing key, `title` is single-line plain text, and `content` is supported Markdown. Tool discovery advertises available Topics, the external side effect, and non-idempotent behavior.
+`submit_notification(topic, title, content, requestId?)` requires three nonempty strings. `topic` exactly matches a configured routing key, `title` is single-line plain text, and `content` is supported Markdown. `requestId` is an optional client-generated key. Calls without a key remain non-idempotent, so discovery retains `idempotentHint: false`. The read-only `get_notification_status` accepts exactly one of `requestId` and `notificationId`. Both tools reject unknown fields. See the [client guide](notifications.md) for retry examples.
 
 The WeCom adapter parses Markdown through a syntax-tree allowlist. Headings, emphasis, lists, quotations, links, separators, code, and tables are supported; images, HTML, mentions, task checkboxes, footnotes, and strikethrough are rejected. Links use HTTP or HTTPS. The complete prepared message, including the escaped title, must fit 4096 UTF-8 bytes. The Feishu adapter sends a JSON 2.0 card with the title as plain text and the content in one Markdown component. Its allowlist also accepts strikethrough, rejects any HTML or card tag even inside code because card Markdown can still interpret `<at>`, and permits at most four tables; the signed request body must fit 20 KB. Unsupported content is rejected rather than truncated, split, or silently downgraded.
 
-Acceptance follows this order:
+The server processes each submission in four steps.
 
-1. Account for the authenticated client's call rate, then validate input and resolve all Targets for the Topic.
-2. Prepare every channel plan without network I/O, fixing each destination and formatted message.
-3. In one immediate SQLite transaction, check capacity and persist the Notification and every Delivery with encrypted content and plans.
-4. Return `status: accepted` and `notificationId` only after the complete transaction commits.
+1. Account for the authenticated client's call rate and validate the arguments. For a known request ID, compare the exact Topic, decrypted title and content before resolving the current routing. Return the original acceptance for a match or `REQUEST_ID_CONFLICT` for a mismatch.
+2. For a new submission, resolve all Targets and prepare every channel plan without network I/O, fixing each destination and formatted message.
+3. In one immediate SQLite transaction, repeat the ID check under the write lock, check capacity and persist the Notification and every Delivery with encrypted content and plans.
+4. Return `status: accepted`, `notificationId` and `deduplicated: false` only after the complete transaction commits. Replays return `deduplicated: true` without adding or restarting any Deliveries.
 
-Any invalid Target, unsupported plan, capacity failure, or database error prevents partial acceptance. The queue admits at most 1000 unfinished Deliveries across `pending`, `processing`, and `waiting_retry`. The separate ingress limit is 120 tool calls per authenticated Client ID per rolling minute; rejected business inputs count, and this in-memory counter resets on process restart.
+Any invalid Target, unsupported plan, capacity failure, or database error prevents partial acceptance. The queue admits at most 1000 unfinished Deliveries across `pending`, `processing`, and `waiting_retry`. Each tool independently allows 120 calls per authenticated client ID per rolling minute. Rejected business inputs count. The in-memory counters reset on process restart.
 
-Success is returned as both structured content and equivalent JSON text. Business failures return `isError: true`, a stable code, and a `retryable` flag: `INVALID_INPUT`, `UNKNOWN_TOPIC`, and `UNSUPPORTED_CONTENT` are not retryable; `QUEUE_FULL` and `RATE_LIMITED` are. Authentication failures use HTTP 401/403, protocol failures are handled by the SDK, and unexpected server failures expose no internal details.
+Both tools return structured content and equivalent JSON text. Business errors set `isError: true`. A rejected call carries a stable code, `retryable` and `nextAction`. `QUEUE_FULL` and `RATE_LIMITED` include a delay in seconds. Unexpected submission failures return `unknown` with guidance to look up the request or contact the operator. A failed read can be retried safely. Authentication failures use HTTP 401/403. The SDK handles protocol failures. A transport error can obscure a committed submission.
 
-`accepted` means durable reception, not channel delivery. Identical submissions create distinct Notifications, and a lost response can conceal a committed submission. Callers must not infer failure from a timeout and blindly resend. Once accepted, later routing changes do not alter the frozen Targets or messages. There is no atomic transaction spanning SQLite and WeCom: a successful external send followed by a crash before recording its result can produce a duplicate after recovery. Permanent errors and exhausted retries can still prevent delivery.
+The existing Notification primary key stores an opaque receipt. A purpose-specific HKDF key and HMAC-SHA256 bind a 192-bit nonce to the authenticated client ID. Keyed requests derive the nonce from a separate, domain-labeled HMAC over the client and request IDs. Unkeyed submissions use fresh randomness. This keeps raw request IDs out of storage, preserves the original schema and lets the server verify ownership before fetching counts by notification ID. A request key lives exactly as long as its Notification. Restoring an older database can remove newer keys.
+
+The existing `notification:submit` scope grants access to the same client's aggregate Delivery counts. Connections with the same OAuth client ID share the namespace. Lookups expose no message, destination, target ID or remote error. Legacy, foreign and missing receipts produce the same `not_found` result. After 90 days, individual tasks can expire at different times, so any surviving receipt reports `history_incomplete` instead of inferring success from the remaining rows.
+
+`accepted` confirms durable reception. Once accepted, later routing changes do not alter the frozen Targets or messages. There is no atomic transaction spanning SQLite and WeCom: a successful external send followed by a crash before recording its result can produce a duplicate after recovery. Permanent errors and exhausted retries can still prevent delivery.
 
 ## Delivery scheduling
 
@@ -131,7 +135,7 @@ The [server tests](../test) use temporary databases, controlled clocks, standard
 | Area | Required regression boundary |
 | --- | --- |
 | Protocol and authorization | Supported protocol eras; resource and scope checks; exact client/callback identity; PKCE; concurrent single-use refresh; rolling Grant renewal, expiry, and revocation. |
-| Acceptance | Whole-fanout commit or rejection; content and capacity boundaries; immutable plans; duplicate submissions; encrypted storage and redacted output. |
+| Acceptance | Whole-fanout commit or rejection; content and capacity boundaries; immutable plans; keyed replays and conflicts; client-isolated status checks; encrypted storage and redacted output. |
 | Scheduling | Actual request starts under delayed claims and restart; stale leases; shared cooldown across Targets while unrelated destinations continue; bounded recorded outcomes. |
 | Maintenance | Lock conflicts; nonempty WAL after abrupt exit; interruption at restore phases; preservation-copy reuse; key/integrity failure; authorization revocation; sending pause and backup retention. |
 | Lifecycle | Graceful MCP subscription closure and in-flight HTTP draining before storage closes. |

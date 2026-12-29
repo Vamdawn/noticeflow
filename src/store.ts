@@ -17,6 +17,7 @@ export {
   prepareRestoredDatabase,
   verifyRestoredDatabase,
 } from "./storage/recovery.js";
+const retentionMs = 90 * 86400000;
 export class Store {
   private db!: Database.Database;
   private authorization: AuthorizationStore;
@@ -69,6 +70,32 @@ export class Store {
   adapter(model: string) {
     return this.authorization.adapter(model);
   }
+  // A retry uses the original snapshot even if routing or channel limits changed.
+  previousSubmission(id: string, input: NotificationInput) {
+    const row = this.db
+      .prepare(
+        "SELECT topic,title_cipher,content_cipher FROM notifications WHERE id=?",
+      )
+      .get(id) as
+      | { topic: string; title_cipher: string; content_cipher: string }
+      | undefined;
+    if (!row) return undefined;
+    return row.topic === input.topic &&
+      this.vault.decrypt<string>(
+        row.title_cipher,
+        "notifications",
+        id,
+        "title",
+      ) === input.title &&
+      this.vault.decrypt<string>(
+        row.content_cipher,
+        "notifications",
+        id,
+        "content",
+      ) === input.content
+      ? "duplicate"
+      : "conflict";
+  }
   accept(
     id: string,
     input: NotificationInput,
@@ -77,12 +104,15 @@ export class Store {
   ) {
     return this.db
       .transaction(() => {
+        // Serialize the final lookup with insertion before checking free capacity.
+        const existing = this.previousSubmission(id, input);
+        if (existing) return existing;
         const count = this.db
           .prepare(
             "SELECT COUNT(*) AS count FROM deliveries WHERE status IN ('pending','processing','waiting_retry')",
           )
           .get() as { count: number };
-        if (count.count + deliveries.length > 1000) return false;
+        if (count.count + deliveries.length > 1000) return "full" as const;
         this.db
           .prepare("INSERT INTO notifications VALUES (?,?,?,?,?)")
           .run(
@@ -111,9 +141,34 @@ export class Store {
               ),
               now,
             );
-        return true;
+        return "created" as const;
       })
       .immediate();
+  }
+  deliveryCounts(id: string, now: number) {
+    const rows = this.db
+      .prepare(
+        `SELECT n.created_at, d.status, COUNT(*) AS count FROM notifications n
+       JOIN deliveries d ON d.notification_id=n.id WHERE n.id=? GROUP BY n.created_at,d.status`,
+      )
+      .all(id) as {
+      created_at: number;
+      status: Task["status"];
+      count: number;
+    }[];
+    if (!rows.length) return undefined;
+    const deliveries = {
+      pending: 0,
+      processing: 0,
+      waiting_retry: 0,
+      succeeded: 0,
+      failed_final: 0,
+    };
+    for (const row of rows) deliveries[row.status] = row.count;
+    return {
+      mayHaveExpired: rows[0].created_at <= now - retentionMs,
+      deliveries,
+    };
   }
   listTasks(
     filter: {
@@ -365,7 +420,7 @@ export class Store {
           .prepare(
             "DELETE FROM deliveries WHERE finished_at IS NOT NULL AND finished_at<=?",
           )
-          .run(now - 90 * 86400000);
+          .run(now - retentionMs);
         this.db
           .prepare(
             "DELETE FROM notifications WHERE NOT EXISTS (SELECT 1 FROM deliveries WHERE notification_id=notifications.id)",

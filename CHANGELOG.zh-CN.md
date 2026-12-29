@@ -6,11 +6,14 @@
 
 ### Added
 
+- 提交前可保存 `requestId`，同一客户端用相同参数重试 `submit_notification` 时，保留期内返回原回执。用同一编号提交不同内容会返回 `REQUEST_ID_CONFLICT`。
+- 新增 `get_notification_status`，可用请求编号或通知编号查询入队结果和各状态的投递数量。工具返回 `nextAction`，需要重试或轮询时也会提供建议等待时间。详见[重试指南](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.zh-CN.md)。
 - 可从 GHCR 匿名拉取同一版本的 Linux/amd64 和 Linux/arm64 镜像，也可继续用 GitHub Release 离线包部署。新发行版为两种架构分别提供压缩包和校验文件，保留原 amd64 文件名。
 - 手动发布流程在各自的原生平台上验证两个镜像，默认只演练。可单独为已有发行版补发 GHCR 镜像，保留原标签和附件。
 
 ### Changed
 
+- 新通知编号绑定客户端，调用方无需解析。省略请求编号时，每次成功提交仍创建新通知。旧通知继续用命令行查询。数据库表结构保持不变。
 - 源码、问题反馈和后续版本发布已迁至 [Vamdawn/noticeflow](https://github.com/Vamdawn/noticeflow)。[0.1.0 离线包](https://github.com/Vamdawn/ai-forge/releases/tag/noticeflow%400.1.0) 保留在原仓库，镜像地址不变。
 - 容器包页面改用 Noticeflow 独立的中英文指南，提供与镜像版本配套的安装步骤、工具调用示例和运维恢复文档入口。
 

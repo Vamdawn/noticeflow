@@ -8,7 +8,7 @@ import { DeliveryWorker } from "./worker.js";
 import type { Channel, WebhookFetch } from "./channel.js";
 import { log, type Logger } from "./log.js";
 import { mountMcp } from "./http.js";
-import { createSubmit } from "./submit.js";
+import { createSubmit, createGetStatus } from "./submit.js";
 import { createWecom } from "./wecom.js";
 import { createFeishu } from "./feishu.js";
 import { createAuthorization } from "./auth.js";
@@ -40,6 +40,7 @@ export async function createService(
       ["feishu-webhook", createFeishu(options.webhookFetch, options.now)],
     ]);
     const submit = createSubmit(config, store, channels, options.now);
+    const getStatus = createGetStatus(store, options.now);
     const worker = new DeliveryWorker(
       store,
       channels,
@@ -80,6 +81,7 @@ export async function createService(
     const closeMcp = mountMcp(
       app,
       submit,
+      getStatus,
       Object.keys(config.topics),
       authorization.mcpPath,
     );
@@ -108,6 +110,7 @@ export async function createService(
       store,
       config,
       submit,
+      getStatus,
       worker,
       stop,
       close() {

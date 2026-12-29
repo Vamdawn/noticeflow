@@ -83,11 +83,15 @@ test("invalid input and unsupported Markdown reject the whole notification witho
 test("queue capacity is checked for the complete fanout and failed transactions leave no partial notification", async (t) => {
   const service = await fixture();
   t.after(() => service.dispose());
-  for (let i = 0; i < 500; i++) service.submit(`client-${i}`, input);
+  const keyed = { ...input, requestId: "queue-test" };
+  const accepted = service.submit("first", keyed);
+  for (let i = 1; i < 500; i++) service.submit(`client-${i}`, input);
+  assert.equal(service.submit("first", keyed).notificationId, accepted.notificationId);
   assert.equal(service.store.listTasks().length, 1000);
   assert.throws(
     () => service.submit("another-client", input),
-    errorCode("QUEUE_FULL"),
+    (e: unknown) => e instanceof SubmitError && e.code === "QUEUE_FULL" &&
+      e.retryable && e.retryAfterSeconds === 15,
   );
   assert.equal(service.store.listTasks().length, 1000);
 });
@@ -99,10 +103,12 @@ test("failed SQLite writes cannot return accepted or persist partial fanout", as
     "CREATE TRIGGER fail_second BEFORE INSERT ON deliveries WHEN NEW.target_id='b' BEGIN SELECT RAISE(ABORT,'injected'); END",
   );
   t.after(() => database.close());
-  assert.throws(() => service.submit("client", input));
+  const keyed = { ...input, requestId: "transaction" };
+  assert.throws(() => service.submit("client", keyed));
+  assert.equal(service.getStatus("client", { requestId: keyed.requestId }).status, "not_found");
   assert.equal(service.store.listTasks().length, 0);
   database.exec("DROP TRIGGER fail_second");
-  assert.equal(service.submit("client", input).status, "accepted");
+  assert.equal(service.submit("client", keyed).deduplicated, false);
 });
 test("client rate limit includes rejected calls and expires on a rolling 60 second window", async (t) => {
   let time = 100000;
