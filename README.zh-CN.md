@@ -1,6 +1,6 @@
 # Noticeflow
 
-[English](https://github.com/Vamdawn/noticeflow/blob/main/README.md) | 简体中文
+[English](README.md) | 简体中文
 
 Noticeflow 是一个可自托管的实验性 [MCP（模型上下文协议）](https://modelcontextprotocol.io/) 通知服务，能把消息发送到企业微信和飞书群。服务基于 Node.js 24，通过 Streamable HTTP 和 OAuth 提供一个工具 `submit_notification`。
 
@@ -17,7 +17,7 @@ IMAGE=ghcr.io/vamdawn/noticeflow:0.1.0
 docker pull "$IMAGE"
 ```
 
-已有实例请参考[升级和回滚指南](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/docs/deployment.md)。离线主机可[校验并加载发行包](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/docs/deployment.md#use-a-published-bundle)，再将 `IMAGE` 设为包中的本地镜像名。`0.1.0` 的离线包仅支持 amd64。
+已有实例请参考[升级和回滚指南](docs/deployment.md)。离线主机可[校验并加载发行包](docs/deployment.md#use-a-published-bundle)，再将 `IMAGE` 设为包中的本地镜像名。`0.1.0` 的离线包仅支持 amd64。
 
 **以下命令仅供首次安装。** 请在同一终端中操作。容器以 UID 1000 运行，请使用相同 UID 的主机账号，或单独为该 UID 授予读取配置和密钥的权限。切勿覆盖已有数据库使用的密钥。
 
@@ -32,7 +32,7 @@ CONF="$HOME/noticeflow-config"
 )
 ```
 
-启动前编辑 `$CONF/config.yaml`。填写公网 HTTPS 地址，设置初始管理员密码，只允许实际使用的客户端。替换示例 Webhook 地址，删去不用的目标时，同时更新 `targets` 和 `topics.build-failure.targets`。各字段见[配置](https://github.com/Vamdawn/noticeflow/blob/main/README.zh-CN.md#%E9%85%8D%E7%BD%AE)。
+启动前编辑 `$CONF/config.yaml`。填写公网 HTTPS 地址，设置初始管理员密码，只允许实际使用的客户端。替换示例 Webhook 地址，删去不用的目标时，同时更新 `targets` 和 `topics.build-failure.targets`。各字段见[配置](#配置)。
 
 ## 使用
 
@@ -50,7 +50,7 @@ curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/h
 
 确认返回 `{"process":"ok","database":"ok","worker":"running"}`。初始化后，从配置中删除 `auth.initialAdminPassword` 并执行 `docker restart noticeflow`。请将数据密钥与备份分开保管。密钥丢失后，已存的消息和授权将无法恢复。
 
-[配置 HTTPS 和 OAuth 发现](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/docs/operations.zh-CN.md#https-%E4%B8%8E-oauth)后，将 `https://notice.example.com/mcp` 中的域名换成自己的域名，在客户端添加该地址。登录并确认授权。要在不发消息的情况下验证连接，可以查看工具列表中是否出现 `submit_notification`。
+[配置 HTTPS 和 OAuth 发现](docs/operations.zh-CN.md#https-与-oauth)后，将 `https://notice.example.com/mcp` 中的域名换成自己的域名，在客户端添加该地址。登录并确认授权。要在不发消息的情况下验证连接，可以查看工具列表中是否出现 `submit_notification`。
 
 **调用工具会发送真实通知。** 请先在测试群使用以下示例参数。
 
@@ -71,7 +71,7 @@ docker exec noticeflow node dist/main.js tasks list \
 
 ## 配置
 
-以 [config.example.yaml](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/config.example.yaml) 为模板。修改后重启服务，已入队的任务仍使用原目的地。
+以 [config.example.yaml](config.example.yaml) 为模板。修改后重启服务，已入队的任务仍使用原目的地。
 
 | 配置项 | 填写说明 |
 | --- | --- |
@@ -87,7 +87,7 @@ docker exec noticeflow node dist/main.js tasks list \
 - 服务异步投递。中断后重试可能导致重复发送。格式不支持或超出大小限制时，整条消息都会被拒绝。
 - 企业微信 Markdown 含标题最多 4,096 个 UTF-8 字节，飞书卡片最多 20 KB。
 
-自动化测试使用模拟客户端和机器人。接入正式告警前，请在测试群验证客户端连接和实际投递。消息格式限制、队列容量、重试、备份和恢复详见[操作指南](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/docs/operations.zh-CN.md)。
+自动化测试使用模拟客户端和机器人。接入正式告警前，请在测试群验证客户端连接和实际投递。消息格式限制、队列容量、重试、备份和恢复详见[操作指南](docs/operations.zh-CN.md)。
 
 ## 开发
 
@@ -107,4 +107,4 @@ npm run build
 
 ## 相关链接
 
-[架构说明](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/docs/architecture.md) · [术语表](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/GLOSSARY.md) · [变更记录](https://github.com/Vamdawn/ai-forge/blob/main/mcp/noticeflow/CHANGELOG.zh-CN.md) · [发布约定](https://github.com/Vamdawn/ai-forge/blob/main/docs/versioning-and-release.md) · [MIT 许可证](https://github.com/Vamdawn/noticeflow/blob/main/LICENSE)
+[架构说明](docs/architecture.md) · [术语表](GLOSSARY.md) · [变更记录](CHANGELOG.zh-CN.md) · [发布约定](../../docs/versioning-and-release.md) · [MIT 许可证](../../LICENSE)

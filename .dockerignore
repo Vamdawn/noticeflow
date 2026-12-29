@@ -1,0 +1,12 @@
+node_modules
+dist
+test
+scripts
+prototypes
+docs
+README*
+CHANGELOG*
+GLOSSARY.md
+*.sqlite*
+*.yaml
+*.key
