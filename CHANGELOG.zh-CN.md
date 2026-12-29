@@ -4,10 +4,12 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - 提交前可保存 `requestId`，同一客户端用相同参数重试 `submit_notification` 时，保留期内返回原回执。用同一编号提交不同内容会返回 `REQUEST_ID_CONFLICT`。
-- 新增 `get_notification_status`，可用请求编号或通知编号查询入队结果和各状态的投递数量。工具返回 `nextAction`，需要重试或轮询时也会提供建议等待时间。详见[重试指南](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.zh-CN.md)。
+- 新增 `get_notification_status`，可用请求编号或通知编号查询入队结果和各状态的投递数量。工具返回 `nextAction`，需要重试或轮询时也会提供建议等待时间。详见[重试指南](docs/notifications.zh-CN.md)。
 - 可从 GHCR 匿名拉取同一版本的 Linux/amd64 和 Linux/arm64 镜像，也可继续用 GitHub Release 离线包部署。新发行版为两种架构分别提供压缩包和校验文件，保留原 amd64 文件名。
 - 手动发布流程在各自的原生平台上验证两个镜像，默认只演练。可单独为已有发行版补发 GHCR 镜像，保留原标签和附件。
 

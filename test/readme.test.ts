@@ -19,13 +19,16 @@ for (const file of ["README.md", "README.zh-CN.md"]) {
   test(file + " uses the same release for the image and example config", () => {
     const image = doc.match(/IMAGE=ghcr\.io\/vamdawn\/noticeflow:(\d+\.\d+\.\d+)\b/);
     assert.ok(image);
-    assert.ok(doc.includes(`/refs/tags/noticeflow@${image[1]}/mcp/noticeflow/config.example.yaml`));
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    assert.equal(image[1], pkg.version);
+    assert.ok(doc.includes(`https://raw.githubusercontent.com/Vamdawn/noticeflow/refs/tags/noticeflow@${image[1]}/config.example.yaml`));
   });
 
   test(file + " submission example renders for every sample target without sending", () => {
     const example = doc.match(/```json\n([\s\S]*?)\n```/);
     assert.ok(example, "Provide JSON arguments for submit_notification");
     const input = inputSchema.parse(JSON.parse(example[1]));
+    assert.ok(input.requestId);
     const topic = config.topics[input.topic];
     assert.ok(topic, "Document a topic defined in config.example.yaml");
     for (const name of topic.targets) {

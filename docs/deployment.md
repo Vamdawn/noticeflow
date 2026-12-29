@@ -4,11 +4,11 @@ Use this procedure to update an existing single-instance Docker Compose deployme
 
 ## Use GHCR
 
-Docker automatically selects `linux/amd64` or `linux/arm64` for the public image. Use a full version such as `ghcr.io/vamdawn/noticeflow:0.1.0`. For production, compare the index digest with the reviewed **Publish Noticeflow** run, record it alongside the annotated tag's commit, and set `INDEX_DIGEST` to that `sha256:…` value. No registry login is needed.
+Docker automatically selects `linux/amd64` or `linux/arm64` for the public image. Use a full version such as `ghcr.io/vamdawn/noticeflow:0.2.0`. For production, compare the index digest with the reviewed **Publish Noticeflow** run, record it alongside the annotated tag's commit, and set `INDEX_DIGEST` to that `sha256:…` value. No registry login is needed.
 
 ```sh
 image=ghcr.io/vamdawn/noticeflow
-docker buildx imagetools inspect "$image:0.1.0"
+docker buildx imagetools inspect "$image:0.2.0"
 IMAGE_REFERENCE="$image@${INDEX_DIGEST:?set the reviewed OCI index digest}"
 docker pull "$IMAGE_REFERENCE"
 docker image inspect --format \
@@ -23,7 +23,7 @@ Require the expected revision and platform. For upgrades, complete the preflight
 Select the exact `noticeflow@X.Y.Z` [GitHub release](https://github.com/Vamdawn/noticeflow/releases). Each archive contains a Docker image, a manifest, an example configuration, the Compose checker and inner checksums. The [original release](https://github.com/Vamdawn/ai-forge/releases/tag/noticeflow%400.1.0) (`0.1.0`) has only an amd64 archive and remains in `Vamdawn/ai-forge`. Subsequent releases include a separate arm64 pair. Pin the expected commit and archive SHA-256 from the reviewed release. In an empty directory on Linux, set `ARCHIVE_SHA256` to the expected hex digest, then run the following with the target version and architecture.
 
 ```sh
-version=0.1.0
+version=0.2.0
 arch=amd64
 archive="noticeflow-$version-linux-$arch.tar.gz"
 sums="noticeflow-$version-SHA256SUMS.txt"
@@ -44,7 +44,7 @@ Confirm the manifest version, tag, commit and platform. For a new installation, 
 
 Dispatch [Publish Noticeflow](../.github/workflows/publish-noticeflow.yml) from `main` with the exact `version`. Leave `publish` off to rehearse either path without writing Git tags, releases or packages. Neither path deploys a container.
 
-- **New release** — Update the package version, lockfile, MCP server version, README examples and both changelogs. Move pending changes under the new dated section and leave `[Unreleased]` empty. Merge to `main` and verify CI. Enable `publish` and leave `registry_only` off. The workflow checks the current main tip, pushes an annotated tag, attaches both tested bundles and checksums to a draft, downloads and verifies all four files, then publishes the release and its GHCR index.
+- **New release** — Update the package version, lockfile, README examples and both changelogs. The MCP server reports the version from package.json. Move pending changes under the new dated section and leave `[Unreleased]` empty. Merge to `main` and verify CI. Enable `publish` and leave `registry_only` off. The workflow checks the current main tip, pushes an annotated tag, attaches both tested bundles and checksums to a draft, downloads and verifies all four files, then publishes the release and its GHCR index.
 - **GHCR only** — Enable `registry_only` for an existing published version. This checks the annotated tag, recovers the matching release assets by digest and skips the GitHub Release writer. Both platform archives must already exist. The original `0.1.0` version is reserved and can only be checked anonymously. Enable `publish` to upload the index under the exact version. A different existing digest fails the run.
 
 If interrupted, inspect the tag and draft before retrying. A matching annotated tag can be reused. Preserve published assets. For a failed registry step, re-run the failed job with its original OCI artifact. For the first publication, the owner must make the [GHCR package public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) once. To verify anonymous pulls, run **Noticeflow CI** with `registry_version` and the published index `digest`. Both native runners check the version mapping and run the pinned image.

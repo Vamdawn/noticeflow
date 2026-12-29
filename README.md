@@ -13,11 +13,11 @@ For example, route a CI failure to both your WeCom and Feishu groups with one ca
 Use Docker on Linux (`amd64` or `arm64`), an HTTPS reverse proxy and a group robot for a test chat. Docker selects the native platform. The public image includes Node.js.
 
 ```sh
-IMAGE=ghcr.io/vamdawn/noticeflow:0.1.0
+IMAGE=ghcr.io/vamdawn/noticeflow:0.2.0
 docker pull "$IMAGE"
 ```
 
-For an existing installation, follow the [upgrade and rollback guide](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md). For offline hosts, [verify and load the release archive](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md#use-a-published-bundle) and set `IMAGE` to its local image name. The `0.1.0` archive supports amd64 only.
+For an existing installation, follow the [upgrade and rollback guide](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md). For offline hosts, [verify and load the release archive](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md#use-a-published-bundle) and set `IMAGE` to its local image name. Choose the archive for your architecture.
 
 **First installation only.** Run these commands in one shell. The image runs as UID 1000. Use a host account with UID 1000 or arrange equivalent private read access for that UID. Never replace a key used by an existing database.
 
@@ -27,7 +27,7 @@ CONF="$HOME/noticeflow-config"
   set -eC
   umask 077
   mkdir "$CONF"
-  curl -fsSL https://raw.githubusercontent.com/Vamdawn/ai-forge/refs/tags/noticeflow@0.1.0/mcp/noticeflow/config.example.yaml > "$CONF/config.yaml"
+  curl -fsSL https://raw.githubusercontent.com/Vamdawn/noticeflow/refs/tags/noticeflow@0.2.0/config.example.yaml > "$CONF/config.yaml"
   openssl rand -base64 32 > "$CONF/data-key"
 )
 ```
@@ -50,19 +50,20 @@ curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/h
 
 Check for `{"process":"ok","database":"ok","worker":"running"}`. Remove `auth.initialAdminPassword` from the file after initialization and run `docker restart noticeflow`. Keep the data key separate from backups. Losing it makes stored messages and authorizations unrecoverable.
 
-[Configure HTTPS and OAuth discovery](https://github.com/Vamdawn/noticeflow/blob/main/docs/operations.md#https-and-oauth), then add `https://notice.example.com/mcp` to your client using your own domain. Sign in and approve the requesting client. To check the connection without sending anything, list tools and look for `submit_notification`.
+[Configure HTTPS and OAuth discovery](https://github.com/Vamdawn/noticeflow/blob/main/docs/operations.md#https-and-oauth), then add `https://notice.example.com/mcp` to your client using your own domain. Sign in and approve the requesting client. To check the connection without sending anything, list tools and look for `submit_notification` and `get_notification_status`.
 
-**`submit_notification` sends a real notification.** Use a test chat for these example arguments.
+**`submit_notification` sends a real notification.** Use a test chat. Generate and save a fresh UUID as `requestId` for each new notification.
 
 ```json
 {
+  "requestId": "fa190bf3-c55c-4f19-a02f-6dea9f38b515",
   "topic": "build-failure",
   "title": "Build 42 failed",
   "content": "The **API** tests failed. Check the CI log before retrying."
 }
 ```
 
-An `accepted` response means all deliveries have been queued. On `0.1.0`, every call creates a notification. Operators can inspect a `notificationId` with the command below. The upcoming `0.2.0` adds [safe retries and status lookup](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.md).
+`accepted` confirms queue entry. After a timeout call `get_notification_status` with the saved `requestId` and follow `nextAction`. Keep the same ID and content on retries. Calls without an ID are never deduplicated. See [Submission, status and retries](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.md). Operators can also check the CLI.
 
 ```sh
 docker exec noticeflow node dist/main.js tasks list \
