@@ -28,7 +28,8 @@ def put(root, data):
 def image(root, arch):
     config = put(root, {
         "os": "linux", "architecture": arch,
-        "config": {"User": "node", "Labels": {"org.opencontainers.image.revision": REVISION}},
+        "config": {"User": "node", "Labels": {"org.opencontainers.image.revision": REVISION,
+                                          "org.opencontainers.image.source": "https://github.com/Vamdawn/noticeflow"}},
     })
     desc = put(root, {"schemaVersion": 2, "config": config})
     desc["mediaType"] = "application/vnd.oci.image.manifest.v1+json"
@@ -55,6 +56,7 @@ class Registry(unittest.TestCase):
         self.assertEqual(digest, "sha256:" + hashlib.sha256(raw).hexdigest())
         index = json.loads(raw)
         self.assertEqual(index["annotations"]["org.opencontainers.image.revision"], REVISION)
+        self.assertEqual(index["annotations"]["org.opencontainers.image.source"], "https://github.com/Vamdawn/noticeflow")
         self.assertEqual([(d["platform"], d["digest"]) for d in index["manifests"]], [
             ({"os": "linux", "architecture": "amd64"}, self.amd["digest"]),
             ({"os": "linux", "architecture": "arm64"}, self.arm["digest"]),
@@ -98,6 +100,20 @@ class Registry(unittest.TestCase):
 
 
 class ExistingRelease(unittest.TestCase):
+    def test_legacy_image_is_read_only_and_uses_the_original_revision(self):
+        expected = "sha256:0d24f78f7cebe152a5fc60b80f87c1561f9a08771ea5632dc52c4446624d2762"
+        self.assertEqual(release_assets.anonymous_source("0.1.0", expected),
+                         "a2e9cfd3b117412ce5cb955d6bf427648eac8805")
+        with self.assertRaisesRegex(SystemExit, "LEGACY_DIGEST"):
+            release_assets.anonymous_source("0.1.0", DIGEST)
+        for version in ["0.1.0", "0.0.9"]:
+            with self.assertRaisesRegex(SystemExit, "RESERVED"):
+                release_assets.require_publishable(version)
+            with self.assertRaisesRegex(SystemExit, "RESERVED"):
+                registry.publish(Path("."), version, DIGEST)
+        release_assets.require_publishable("0.2.0")
+
+
     def test_select_only_stable_published_assets_with_github_digests(self):
         names = ["noticeflow-1.2.3-linux-amd64.tar.gz", "noticeflow-1.2.3-SHA256SUMS.txt"]
         release = {

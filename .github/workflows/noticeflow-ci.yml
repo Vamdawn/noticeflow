@@ -3,17 +3,7 @@ name: Noticeflow CI
 on:
   push:
     branches: [main]
-    paths:
-      - 'mcp/noticeflow/**'
-      - '.github/workflows/noticeflow-ci.yml'
-      - '.github/workflows/publish-noticeflow.yml'
-      - '.github/workflows/verify-noticeflow-access.yml'
   pull_request:
-    paths:
-      - 'mcp/noticeflow/**'
-      - '.github/workflows/noticeflow-ci.yml'
-      - '.github/workflows/publish-noticeflow.yml'
-      - '.github/workflows/verify-noticeflow-access.yml'
   workflow_dispatch:
     inputs:
       registry_version:
@@ -59,11 +49,14 @@ jobs:
         name: Resolve the package version and immutable source commit
         env:
           VERSION: ${{ inputs.registry_version || inputs.version }}
-          EXISTING: ${{ inputs.registry_only || inputs.registry_version != '' }}
+          EXISTING: ${{ inputs.registry_only }}
+          ANONYMOUS: ${{ inputs.registry_version != '' }}
+          DIGEST: ${{ inputs.digest }}
         run: |
           args=()
+          if [[ "$ANONYMOUS" == true ]]; then args+=(--anonymous "$DIGEST"); fi
           if [[ "$EXISTING" == true ]]; then args+=(--existing); fi
-          python3 mcp/noticeflow/scripts/release_assets.py "$VERSION" "${args[@]}" | tee -a "$GITHUB_OUTPUT"
+          python3 scripts/release_assets.py "$VERSION" "${args[@]}" | tee -a "$GITHUB_OUTPUT"
 
   verify:
     needs: source
@@ -100,8 +93,13 @@ jobs:
           image=ghcr.io/vamdawn/noticeflow
           actual=$(docker buildx imagetools inspect "$image:$VERSION" | awk '$1 == "Digest:" {print $2}')
           test "$actual" = "$DIGEST"
-          git show "$REVISION:mcp/noticeflow/config.example.yaml" > "$RUNNER_TEMP/example"
-          bash mcp/noticeflow/scripts/smoke-image.sh "$image@$DIGEST" "$REVISION" "$ARCH" "$RUNNER_TEMP/example"
+          config_commit=$REVISION
+          if [[ "$VERSION" == 0.1.0 ]]; then
+            # Imported tree of the original release. Image labels retain its ai-forge revision.
+            config_commit=48a980eec375e9b7b615070752395b8037411434
+          fi
+          git show "$config_commit:config.example.yaml" > "$RUNNER_TEMP/example"
+          bash scripts/smoke-image.sh "$image@$DIGEST" "$REVISION" "$ARCH" "$RUNNER_TEMP/example"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: inputs.registry_version == ''
         with:
@@ -110,41 +108,31 @@ jobs:
       - name: Check documentation and test the selected Noticeflow source
         if: inputs.registry_version == ''
         run: |
-          python3 scripts/verify-docs.py
           if [[ "$REVISION" != "$GITHUB_SHA" ]]; then
             git worktree add --detach "$RUNNER_TEMP/source" "$REVISION"
             cd "$RUNNER_TEMP/source"
           fi
-          cd mcp/noticeflow
           npm ci --ignore-scripts
           npm run typecheck
           npm test
           npm run build
-      # The initial release shipped only an amd64 archive. Preserve its exact bytes.
       - name: Recover the published archive and verify its GitHub asset digests
-        if: inputs.registry_only && (inputs.version != '0.1.0' || matrix.arch != 'arm64')
+        if: inputs.registry_only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 mcp/noticeflow/scripts/publish-release.py "$VERSION" "$REVISION" \
+          python3 scripts/publish-release.py "$VERSION" "$REVISION" \
             "$RUNNER_TEMP/noticeflow" --arch "$ARCH" --download
-      - name: Build from the selected commit when no released bundle exists
-        if: >-
-          !inputs.registry_version && (!inputs.registry_only ||
-          (inputs.version == '0.1.0' && matrix.arch == 'arm64'))
-        env:
-          EXISTING: ${{ inputs.registry_only }}
+      - name: Build a native image from the selected commit
+        if: inputs.registry_version == '' && !inputs.registry_only
         run: |
           out="$RUNNER_TEMP/noticeflow"
-          scripts=mcp/noticeflow/scripts
-          args=()
-          if [[ "$EXISTING" == true ]]; then args+=(--existing); fi
-          node "$scripts/build-image.ts" "$REVISION" "linux/$ARCH" "$out" --release-version "$VERSION"
-          python3 "$scripts/publish-release.py" "$VERSION" "$REVISION" "$out" --arch "$ARCH" "${args[@]}"
+          node scripts/build-image.ts "$REVISION" "linux/$ARCH" "$out" --release-version "$VERSION"
+          python3 scripts/publish-release.py "$VERSION" "$REVISION" "$out" --arch "$ARCH"
       - name: Exercise the verified archive without outbound networking
         if: inputs.registry_version == ''
         run: |
-          bash mcp/noticeflow/scripts/smoke-image.sh \
+          bash scripts/smoke-image.sh \
             "$RUNNER_TEMP/noticeflow/noticeflow-$VERSION-linux-$ARCH.tar.gz" "$REVISION" "$ARCH"
       - name: Retain exactly the tested bundle and its checksum
         if: inputs.registry_version == ''
@@ -183,7 +171,7 @@ jobs:
           REVISION: ${{ needs.source.outputs.revision }}
         run: |
           layout="$RUNNER_TEMP/oci"
-          python3 mcp/noticeflow/scripts/registry.py "$VERSION" "$layout" --prepare "$REVISION" "$RUNNER_TEMP/bundles"
+          python3 scripts/registry.py "$VERSION" "$layout" --prepare "$REVISION" "$RUNNER_TEMP/bundles"
           echo "digest=$(jq -er '.manifests[0].digest' "$layout/index.json")" >> "$GITHUB_OUTPUT"
       - name: Retain the tested OCI layout for the publisher
         id: upload

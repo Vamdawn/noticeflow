@@ -6,7 +6,7 @@ permissions: {}
 
 jobs:
   check:
-    if: github.repository == 'Vamdawn/ai-forge' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Vamdawn/noticeflow' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Open and cancel an empty upload to ghcr.io/vamdawn/noticeflow
+      - name: Verify push access to ghcr.io/vamdawn/noticeflow with an empty upload
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 mcp/noticeflow/scripts/registry_access.py
+        run: python3 scripts/registry_access.py

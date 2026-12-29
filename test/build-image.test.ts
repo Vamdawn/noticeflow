@@ -14,27 +14,27 @@ function fixture() {
   const repo = join(directory, "repo");
   const bin = join(directory, "bin");
   const output = join(directory, "release with spaces");
-  mkdirSync(join(repo, "mcp/noticeflow/src"), { recursive: true });
+  mkdirSync(join(repo, "src"), { recursive: true });
   mkdirSync(bin);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
   git("init", "--quiet");
   for (const name of ["Dockerfile", ".dockerignore", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.build.json", "src/main.ts"])
-    writeFileSync(join(repo, "mcp/noticeflow", name), "committed source\n");
+    writeFileSync(join(repo, name), "committed source\n");
   const pkg = { name: "@vamdawn/noticeflow-server", version: "1.2.3" };
-  writeFileSync(join(repo, "mcp/noticeflow/package.json"), JSON.stringify(pkg));
-  writeFileSync(join(repo, "mcp/noticeflow/package-lock.json"), JSON.stringify({ ...pkg, packages: { "": pkg } }));
-  mkdirSync(join(repo, "mcp/noticeflow/scripts"));
-  writeFileSync(join(repo, "mcp/noticeflow/scripts/check-compose-update.py"), "checked-in guard\n");
-  writeFileSync(join(repo, "mcp/noticeflow/config.example.yaml"), "checked-in example\n");
-  mkdirSync(join(repo, "mcp/noticeflow/prototypes"));
-  writeFileSync(join(repo, "mcp/noticeflow/prototypes/demo.html"), "prototype");
-  writeFileSync(join(repo, "mcp/noticeflow/config.private.yaml"), "private deployment");
+  writeFileSync(join(repo, "package.json"), JSON.stringify(pkg));
+  writeFileSync(join(repo, "package-lock.json"), JSON.stringify({ ...pkg, packages: { "": pkg } }));
+  mkdirSync(join(repo, "scripts"));
+  writeFileSync(join(repo, "scripts/check-compose-update.py"), "checked-in guard\n");
+  writeFileSync(join(repo, "config.example.yaml"), "checked-in example\n");
+  mkdirSync(join(repo, "prototypes"));
+  writeFileSync(join(repo, "prototypes/demo.html"), "prototype");
+  writeFileSync(join(repo, "config.private.yaml"), "private deployment");
   git("add", ".");
   git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "fixture");
   const revision = git("rev-parse", "HEAD");
-  writeFileSync(join(repo, "mcp/noticeflow/config.example.yaml"), "local secret\n");
-  writeFileSync(join(repo, "mcp/noticeflow/src/main.ts"), "uncommitted source\n");
-  writeFileSync(join(repo, "mcp/noticeflow/src/untracked.ts"), "untracked source\n");
+  writeFileSync(join(repo, "config.example.yaml"), "local secret\n");
+  writeFileSync(join(repo, "src/main.ts"), "uncommitted source\n");
+  writeFileSync(join(repo, "src/untracked.ts"), "untracked source\n");
   const record = join(directory, "docker.json");
   writeFileSync(join(bin, "docker"), `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -50,7 +50,7 @@ if (args[0] === 'buildx' && args[1] === 'build') {
 } else if (args[0] === 'image' && args[1] === 'inspect') {
   process.stdout.write(JSON.stringify({Id:'sha256:test-image', Os:'linux',
     Architecture: process.env.NOTICEFLOW_TEST_ARCH || 'amd64',
-    Config:{Labels:{'org.opencontainers.image.revision':process.env.NOTICEFLOW_TEST_REVISION}}
+    Config:{Labels:{'org.opencontainers.image.revision':process.env.NOTICEFLOW_TEST_REVISION,'org.opencontainers.image.source':'https://github.com/Vamdawn/noticeflow'}}
   }));
 } else if (args[0] === 'image' && args[1] === 'save') {
   fs.writeFileSync(args[args.indexOf('--output')+1], 'test-image-archive');
@@ -102,7 +102,7 @@ test("arm64 bundles have independent checksums and carry the release metadata", 
   assert.equal(readFileSync(join(f.output, "noticeflow-1.2.3-linux-arm64-SHA256SUMS.txt"), "utf8"), hash + "  " + name + "\n");
   assert.throws(() => readFileSync(join(f.output, "noticeflow-1.2.3-SHA256SUMS.txt")));
   const { args } = JSON.parse(readFileSync(f.record, "utf8"));
-  assert.ok(args.includes("org.opencontainers.image.source=https://github.com/Vamdawn/ai-forge"));
+  assert.ok(args.includes("org.opencontainers.image.source=https://github.com/Vamdawn/noticeflow"));
   assert.ok(args.includes("org.opencontainers.image.version=1.2.3"));
   assert.equal(args[args.indexOf("--tag") + 1], "noticeflow:1.2.3-arm64");
 });

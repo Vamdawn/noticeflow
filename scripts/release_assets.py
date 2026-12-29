@@ -7,6 +7,9 @@ import re
 import subprocess
 import tarfile
 
+LEGACY_VERSION = "0.1.0"
+LEGACY_REVISION = "a2e9cfd3b117412ce5cb955d6bf427648eac8805"
+LEGACY_DIGEST = "sha256:0d24f78f7cebe152a5fc60b80f87c1561f9a08771ea5632dc52c4446624d2762"
 ARCHES = ("amd64", "arm64")
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
 DIGEST = r"sha256:[a-f0-9]{64}"
@@ -26,15 +29,29 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def require_publishable(version):
+    require(re.fullmatch(VERSION, version), "INVALID_RELEASE_VERSION")
+    require(tuple(map(int, version.split("."))) > (0, 1, 0), "LEGACY_VERSION_RESERVED")
+
+
+def anonymous_source(version, expected_digest):
+    require(re.fullmatch(DIGEST, expected_digest), "INVALID_DIGEST")
+    if version == LEGACY_VERSION:
+        require(expected_digest == LEGACY_DIGEST, "LEGACY_DIGEST_MISMATCH")
+        return LEGACY_REVISION
+    return source(version, True)
+
+
 def source(version, existing):
     require(re.fullmatch(VERSION, version), "INVALID_RELEASE_VERSION")
     revision = git("rev-parse", "HEAD")
     if existing:
+        require_publishable(version)
         ref = f"refs/tags/noticeflow@{version}"
         require(git("cat-file", "-t", ref) == "tag", "ANNOTATED_TAG_REQUIRED")
         revision = git("rev-parse", ref + "^{commit}")
         git("merge-base", "--is-ancestor", revision, "HEAD")
-    pkg = json.loads(git("show", f"{revision}:mcp/noticeflow/package.json"))
+    pkg = json.loads(git("show", f"{revision}:package.json"))
     require(pkg["version"] == version, "RELEASE_VERSION_MISMATCH")
     return revision
 
@@ -54,7 +71,7 @@ def release_digests(release, version, names):
 
 
 def download(directory, version, arch):
-    """Reuse the published bytes on a registry-only retry, including the original amd64 bundle."""
+    """Reuse the exact published bytes on a registry-only retry."""
     tag = f"noticeflow@{version}"
     files = paths(directory, version, arch)
     release = json.loads(subprocess.check_output([
@@ -87,8 +104,11 @@ def verify(directory, version, revision, arch):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
-    parser.add_argument("--existing", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--existing", action="store_true")
+    mode.add_argument("--anonymous", metavar="DIGEST")
     args = parser.parse_args()
-    version = args.version or json.loads(Path("mcp/noticeflow/package.json").read_text())["version"]
-    revision = source(version, args.existing)
+    version = args.version or json.loads(Path("package.json").read_text())["version"]
+    revision = (anonymous_source(version, args.anonymous) if args.anonymous is not None
+                else source(version, args.existing))
     print(f"version={version}\nrevision={revision}")

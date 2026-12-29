@@ -11,6 +11,7 @@
 
 ### Changed
 
+- 源码、问题反馈和后续版本发布已迁至 [Vamdawn/noticeflow](https://github.com/Vamdawn/noticeflow)。[0.1.0 离线包](https://github.com/Vamdawn/ai-forge/releases/tag/noticeflow%400.1.0) 保留在原仓库，镜像地址不变。
 - 容器包页面改用 Noticeflow 独立的中英文指南，提供与镜像版本配套的安装步骤、工具调用示例和运维恢复文档入口。
 
 ## [0.1.0] - 2026-10-31

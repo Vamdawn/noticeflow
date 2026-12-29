@@ -11,6 +11,7 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 ### Changed
 
+- Source, issues and future releases now live in [Vamdawn/noticeflow](https://github.com/Vamdawn/noticeflow). The [0.1.0 archive](https://github.com/Vamdawn/ai-forge/releases/tag/noticeflow%400.1.0) stays in its original repository. The image address is unchanged.
 - The container package now has a dedicated bilingual Noticeflow guide with a version-matched setup, a sample tool call and links to operations and recovery instructions.
 
 ## [0.1.0] - 2026-10-31

@@ -21,8 +21,10 @@ class RegistryAccessTests(unittest.TestCase):
         with patch.object(registry_access, "HTTPSConnection") as connect:
             self.client = connect.return_value
             self.client.getresponse.side_effect = responses
-            registry_access.verify("actor", "workflow-token")
+            result = registry_access.verify("actor", "workflow-token")
             connect.assert_called_once_with("ghcr.io", timeout=20)
+            self.client.close.assert_called_once()
+            return result
 
     def test_open_and_cancel_only_the_new_empty_upload(self):
         for path in (UPLOAD + "abc-123?state=example",
@@ -40,9 +42,12 @@ class RegistryAccessTests(unittest.TestCase):
                 self.assertEqual(len(call.args), 2)
 
     def test_absolute_ghcr_session_is_cancelled_on_the_same_host(self):
-        path = "/v2/vamdawn/noticeflow/blobs/upload/abc-123?state=example"
-        self.check(response(200), response(202, "https://ghcr.io" + path), response(204))
-        self.assertEqual(self.client.request.call_args.args, ("DELETE", path))
+        for path in ("/v2/vamdawn/noticeflow/blobs/upload/abc-123?state=example",
+                     UPLOAD + "abc%3D%3D?test=x%2By",
+                     UPLOAD + "abc.de.f~1+x==?state=example%2Bvalue"):
+            result = self.check(response(200), response(202, "https://ghcr.io:443" + path), response(204))
+            self.assertEqual(self.client.request.call_args.args, ("DELETE", path))
+            self.assertEqual(result, "cancelled")
 
     def test_denial_never_attempts_cleanup_or_publication(self):
         for responses in ([response(403)], [response(200), response(403)]):
@@ -52,14 +57,20 @@ class RegistryAccessTests(unittest.TestCase):
 
     def test_refuse_redirects_or_non_upload_targets(self):
         for location in (None, "https://other.example" + UPLOAD + "abc",
+                         "https://ghcr.io@other.example" + UPLOAD + "abc",
+                         "http://ghcr.io" + UPLOAD + "abc", "https://ghcr.io:1234" + UPLOAD + "abc",
                          "//other.example" + UPLOAD + "abc", UPLOAD + "../foo",
+                         UPLOAD + "..", UPLOAD + "%2e%2e%2Ffoo", UPLOAD + "abc#fragment",
                          "/v2/vamdawn/other/blobs/upload/abc-123",
                          "/v2/vamdawn/noticeflow/blobs/upload/../manifests/0.1.0",
                          "/v2/vamdawn/noticeflow/manifests/0.1.0", UPLOAD):
-            with self.assertRaisesRegex(RuntimeError, "location"):
-                self.check(response(200), response(202, location))
+            result = self.check(response(200), response(202, location))
+            self.assertIn("skipped", result)
+            self.assertNotIn("abc", result)
             self.assertEqual(self.client.request.call_count, 2)
 
-    def test_cancellation_failure_is_visible(self):
-        with self.assertRaisesRegex(RuntimeError, "500"):
-            self.check(response(200), response(202, UPLOAD + "abc"), response(500))
+    def test_cancellation_failure_is_distinct_from_denied_push(self):
+        result = self.check(response(200), response(202, UPLOAD + "abc"), response(500))
+        self.assertIn("500", result)
+        self.assertNotIn("abc", result)
+        self.assertNotIn("registry-token", result)

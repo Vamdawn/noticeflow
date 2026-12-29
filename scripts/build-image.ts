@@ -20,7 +20,7 @@ async function main() {
   const [ref, platform, destination, ...extra] = process.argv.slice(2);
   if (!ref || !platform || !destination ||
       (extra.length && (extra.length !== 2 || extra[0] !== "--release-version")))
-    throw new Error("Usage: node mcp/noticeflow/scripts/build-image.ts COMMIT linux/amd64|linux/arm64 OUTPUT_DIRECTORY [--release-version X.Y.Z]");
+    throw new Error("Usage: node scripts/build-image.ts COMMIT linux/amd64|linux/arm64 OUTPUT_DIRECTORY [--release-version X.Y.Z]");
   const version = extra[1];
   if (!["linux/amd64", "linux/arm64"].includes(platform))
     throw new Error("UNSUPPORTED_PLATFORM");
@@ -33,7 +33,7 @@ async function main() {
   } catch {
     throw new Error("INVALID_REVISION");
   }
-  const committed = (path: string) => execFileSync("git", ["show", `${revision}:mcp/noticeflow/${path}`], { cwd: root });
+  const committed = (path: string) => execFileSync("git", ["show", `${revision}:${path}`], { cwd: root });
   if (version !== undefined) {
     if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version))
       throw new Error("INVALID_RELEASE_VERSION");
@@ -58,7 +58,7 @@ async function main() {
   const context = mkdtempSync(join(tmpdir(), "noticeflow-build-"));
   try {
     // Archive the commit, never the working directory or deployment profile.
-    const archive = execFileSync("git", ["archive", `${revision}:mcp/noticeflow`, ...inputs], {
+    const archive = execFileSync("git", ["archive", revision, "--", ...inputs], {
       cwd: root, maxBuffer: 16 * 1024 * 1024,
     });
     execFileSync("tar", ["-xf", "-", "-C", context], { input: archive });
@@ -67,7 +67,7 @@ async function main() {
     const image = `noticeflow:${version ?? `git-${revision}`}-${architecture}`;
     execFileSync("docker", [
       "buildx", "build", "--platform", platform, "--tag", image,
-      "--label", "org.opencontainers.image.source=https://github.com/Vamdawn/ai-forge",
+      "--label", "org.opencontainers.image.source=https://github.com/Vamdawn/noticeflow",
       "--label", `org.opencontainers.image.revision=${revision}`,
       ...(version ? ["--label", `org.opencontainers.image.version=${version}`] : []),
       "--load", context,
@@ -77,6 +77,7 @@ async function main() {
       Config: { Labels?: Record<string, string> };
     } = JSON.parse(execFileSync("docker", ["image", "inspect", "--format", "{{json .}}", image], { encoding: "utf8" }));
     if (built.Os !== "linux" || built.Architecture !== architecture ||
+        built.Config.Labels?.["org.opencontainers.image.source"] !== "https://github.com/Vamdawn/noticeflow" ||
         built.Config.Labels?.["org.opencontainers.image.revision"] !== revision)
       throw new Error("IMAGE_IDENTITY_MISMATCH");
     execFileSync("docker", ["image", "save", "--output", join(output, "image.tar"), image], { stdio: "inherit" });

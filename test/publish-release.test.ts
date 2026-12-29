@@ -12,7 +12,7 @@ const script = fileURLToPath(new URL("../scripts/publish-release.py", import.met
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "noticeflow-publish-"));
   const repo = join(root, "repo");
-  const asset = join(repo, "mcp/noticeflow");
+  const asset = repo;
   const files = join(root, "artifacts");
   const bundle = join(root, "bundle");
   for (const dir of [asset, files, bundle]) mkdirSync(dir, { recursive: true });
@@ -26,8 +26,7 @@ function fixture() {
   git("config", "tag.gpgsign", "false");
   git("config", "core.hooksPath", "/dev/null");
   for (const name of ["CHANGELOG.md", "CHANGELOG.zh-CN.md"]) {
-    writeFileSync(join(asset, name), "# Product\n\n## [Unreleased]\n\n## [1.2.3] - 2026-11-01\n\n### Added\n\n- Release entry\n");
-    writeFileSync(join(repo, name), "- `noticeflow@1.2.3` (2026-11-01) — summary\n");
+    writeFileSync(join(asset, name), "# Product\n\n## [Unreleased]\n\n## [1.2.3] - 2026-11-01\n\n### Added\n\n- See [usage](README.md#usage) and [operations](docs/operations.md)\n");
   }
   writeFileSync(join(asset, "package.json"), JSON.stringify({ version: "1.2.3" }));
   git("add", ".");
@@ -53,6 +52,7 @@ set -eu
 echo "$1 $2" >> "$LOG"
 case "$1 $2" in
   "release create")
+    cat > "$LOG.notes"
     test -n "$(git ls-remote origin 'refs/tags/noticeflow@1.2.3^{}')"
     for file in "$ARTIFACTS/"*; do
       case " $* " in *" $file "*) ;; *) exit 96 ;; esac
@@ -124,6 +124,9 @@ test("publication pushes an annotated tag and verifies both architectures and ch
   t.after(f.dispose);
   const result = f.run(true);
   assert.equal(result.status, 0, result.stderr);
+  const notes = readFileSync(f.log + ".notes", "utf8");
+  assert.ok(notes.includes("https://github.com/Vamdawn/noticeflow/blob/noticeflow@1.2.3/README.md#usage"));
+  assert.ok(notes.includes("https://github.com/Vamdawn/noticeflow/blob/noticeflow@1.2.3/docs/operations.md"));
   assert.equal(f.git("cat-file", "-t", "noticeflow@1.2.3"), "tag");
   assert.equal(f.git("rev-parse", "noticeflow@1.2.3^{}"), f.revision);
   assert.equal(readFileSync(f.log, "utf8"), "release create\nrelease download\nrelease edit\n");

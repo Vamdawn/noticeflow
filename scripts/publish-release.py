@@ -6,23 +6,23 @@ import re
 import subprocess
 import tempfile
 
-from release_assets import ARCHES, digest, download, git, require, source, verify
+from release_assets import ARCHES, digest, download, git, require, require_publishable, source, verify
 
 
 def notes_for(version, tag):
     sections = []
     for name in ("CHANGELOG.md", "CHANGELOG.zh-CN.md"):
-        body = Path("mcp/noticeflow", name).read_text()
+        body = Path(name).read_text()
         headings = re.split(r"^## ", body, flags=re.M)
         require(len(headings) >= 3 and headings[1].strip() == "[Unreleased]",
                 "RELEASE_NOT_PREPARED")
         title, _, entries = headings[2].partition("\n")
         require(re.fullmatch(r"\[" + re.escape(version) + r"\] - \d{4}-\d{2}-\d{2}", title)
-                and entries.strip() and f"`{tag}`" in Path(name).read_text(),
+                and entries.strip(),
                 "RELEASE_NOT_PREPARED")
         # Resolve changelog-relative links from the release page.
-        entries = re.sub(r"\]\((README(?:\.zh-CN)?\.md[^)]*)\)",
-                         rf"](https://github.com/Vamdawn/ai-forge/blob/{tag}/mcp/noticeflow/\1)",
+        entries = re.sub(r"\]\(((?:README(?:\.zh-CN)?\.md|docs/[\w.-]+\.md)(?:#[^)]*)?)\)",
+                         rf"](https://github.com/Vamdawn/noticeflow/blob/{tag}/\1)",
                          entries)
         sections.append(entries.strip())
     return "\n\n---\n\n".join(sections) + "\n"
@@ -52,6 +52,8 @@ def main():
     mode.add_argument("--existing", action="store_true")
     args = parser.parse_args()
     version, revision = args.version, args.revision
+    if args.publish:
+        require_publishable(version)
     require(not (args.publish and args.arch), "BOTH_PLATFORMS_REQUIRED")
     require(revision == source(version, args.download or args.existing), "COMMIT_MISMATCH")
     if args.download:
@@ -79,7 +81,7 @@ def main():
         require({p.name: digest(p) for p in Path(tmp).iterdir()} ==
                 expected, "RELEASE_DOWNLOAD_MISMATCH")
     subprocess.run(["gh", "release", "edit", tag, "--draft=false", "--verify-tag",
-                    "--latest=false"], check=True)
+                    "--latest"], check=True)
 
 
 if __name__ == "__main__":

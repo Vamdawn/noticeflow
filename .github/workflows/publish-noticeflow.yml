@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'Vamdawn/ai-forge' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Vamdawn/noticeflow' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: ./.github/workflows/noticeflow-ci.yml
@@ -54,7 +54,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 mcp/noticeflow/scripts/publish-release.py \
+          python3 scripts/publish-release.py \
             "$VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/bundles" --publish
 
   registry:
@@ -88,5 +88,5 @@ jobs:
           trap 'rm -f "$REGISTRY_AUTH_FILE"' EXIT
           printf '%s' "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           unset GH_TOKEN
-          python3 mcp/noticeflow/scripts/registry.py "$VERSION" "$RUNNER_TEMP/oci" --publish "$DIGEST"
+          python3 scripts/registry.py "$VERSION" "$RUNNER_TEMP/oci" --publish "$DIGEST"
           echo "Published ghcr.io/vamdawn/noticeflow:$VERSION at $DIGEST" >> "$GITHUB_STEP_SUMMARY"

@@ -1,11 +1,35 @@
-"""Verify the publisher can start a GHCR upload without committing any content."""
+"""Verify GHCR push access without committing an image, tag or blob."""
 from base64 import b64encode
-from http.client import HTTPSConnection
+from http.client import HTTPException, HTTPSConnection
 import json
 import os
 import re
+from urllib.parse import unquote, urlsplit
 
 BLOBS = "/v2/vamdawn/noticeflow/blobs/"
+
+
+def cancellation_target(location):
+    """Accept one opaque session ID on the fixed GHCR upload endpoint only."""
+    if not location:
+        return None, "missing Location"
+    if any(ord(c) <= 32 or ord(c) >= 127 for c in location) or "#" in location:
+        return None, "invalid Location syntax"
+    try:
+        url = urlsplit(location)
+    except ValueError:
+        return None, "invalid URL"
+    if not location.startswith("/") or location.startswith("//"):
+        if url.scheme != "https" or url.netloc.lower() not in ("ghcr.io", "ghcr.io:443"):
+            return None, "unexpected origin"
+    # GHCR may use singular /upload/ and an opaque signed ID rather than a UUID.
+    match = re.fullmatch(BLOBS + r"uploads?/(.*)", url.path)
+    if not match:
+        return None, "unexpected upload endpoint"
+    identifier = unquote(match[1])
+    if identifier in (".", "..") or not re.fullmatch(r"[a-zA-Z0-9._~!$&'()*+,;=:@-]+", identifier):
+        return None, "unexpected session ID format"
+    return url.path + ("?" + url.query if url.query else ""), None
 
 
 def verify(actor, credential):
@@ -29,16 +53,25 @@ def verify(actor, credential):
                           f"Basic {basic}", 200)
         bearer = "Bearer " + json.loads(body)["token"]
         _, location = request("POST", BLOBS + "uploads/", bearer, 202)
-        # GHCR can return a singular /upload/ session for the plural /uploads/ endpoint.
-        # Use that exact path for cancellation, never a blob or an image manifest.
-        path = (location or "").removeprefix("https://ghcr.io")
-        if not re.fullmatch(BLOBS + r"uploads?/[A-Za-z0-9_-]+(?:\?[^\s#]*)?", path):
-            raise RuntimeError("Unexpected GHCR upload location")
-        request("DELETE", path, bearer, 204)
+        # HTTP 202 proves push access. OCI cancellation is best effort, never log its URL.
+        path, reason = cancellation_target(location)
+        if not path:
+            return "skipped cancellation: " + reason
+        try:
+            request("DELETE", path, bearer, 204)
+        except RuntimeError as error:
+            return str(error)
+        except (HTTPException, OSError):
+            return "cancellation request failed"
+        return "cancelled"
     finally:
         client.close()
 
 
 if __name__ == "__main__":
-    verify(os.environ["GITHUB_ACTOR"], os.environ["GITHUB_TOKEN"])
-    print("GHCR accepted and cancelled an empty Noticeflow upload. No image or tag was written.")
+    result = verify(os.environ["GITHUB_ACTOR"], os.environ["GITHUB_TOKEN"])
+    print("GHCR accepted an empty Noticeflow upload (HTTP 202). No image, tag or blob was written.")
+    if result == "cancelled":
+        print("GHCR cancelled the empty upload (HTTP 204).")
+    else:
+        print(f"::warning::Empty upload cleanup was not confirmed ({result}). The session may expire.")

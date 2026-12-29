@@ -16,11 +16,11 @@ docker image inspect --format \
   "$IMAGE_REFERENCE"
 ```
 
-Require the expected revision and platform. For upgrades, complete the preflight below, preserve the old image for rollback, then continue at [Back up and prepare](#back-up-and-prepare) with this digest reference. Use `mcp/noticeflow/scripts/check-compose-update.py` from the reviewed checkout.
+Require the expected revision and platform. For upgrades, complete the preflight below, preserve the old image for rollback, then continue at [Back up and prepare](#back-up-and-prepare) with this digest reference. Use `scripts/check-compose-update.py` from the reviewed checkout.
 
 ## Use a published bundle
 
-Select the exact `noticeflow@X.Y.Z` [GitHub release](https://github.com/Vamdawn/ai-forge/releases?q=noticeflow). Each archive contains a Docker image, a manifest, an example configuration, the Compose checker and inner checksums. The first release (`0.1.0`) has only an amd64 archive. Subsequent releases include a separate arm64 pair. Pin the expected commit and archive SHA-256 from the reviewed release. In an empty directory on Linux, set `ARCHIVE_SHA256` to the expected hex digest, then run the following with the target version and architecture.
+Select the exact `noticeflow@X.Y.Z` [GitHub release](https://github.com/Vamdawn/noticeflow/releases). Each archive contains a Docker image, a manifest, an example configuration, the Compose checker and inner checksums. The [original release](https://github.com/Vamdawn/ai-forge/releases/tag/noticeflow%400.1.0) (`0.1.0`) has only an amd64 archive and remains in `Vamdawn/ai-forge`. Subsequent releases include a separate arm64 pair. Pin the expected commit and archive SHA-256 from the reviewed release. In an empty directory on Linux, set `ARCHIVE_SHA256` to the expected hex digest, then run the following with the target version and architecture.
 
 ```sh
 version=0.1.0
@@ -28,7 +28,9 @@ arch=amd64
 archive="noticeflow-$version-linux-$arch.tar.gz"
 sums="noticeflow-$version-SHA256SUMS.txt"
 if [ "$arch" = arm64 ]; then sums="noticeflow-$version-linux-arm64-SHA256SUMS.txt"; fi
-gh release download "noticeflow@$version" --repo Vamdawn/ai-forge \
+repo=Vamdawn/noticeflow
+if [ "$version" = 0.1.0 ]; then repo=Vamdawn/ai-forge; fi
+gh release download "noticeflow@$version" --repo "$repo" \
   --pattern "$archive" --pattern "$sums"
 printf '%s  %s\n' "${ARCHIVE_SHA256:?set the reviewed hash}" "$archive" | sha256sum -c - &&
   sha256sum -c "$sums" && tar -xzf "$archive" && sha256sum -c SHA256SUMS && cat bundle.json
@@ -38,20 +40,20 @@ Confirm the manifest version, tag, commit and platform. For a new installation, 
 
 ## Publish images and bundles
 
-[Noticeflow CI](../../../.github/workflows/noticeflow-ci.yml) runs on affected pull requests and pushes to `main`. Native amd64 and arm64 runners test the source, then load each archived image and check non-root startup, database backup and persistent restart without outbound networking. Skopeo imports the two tested archives into an OCI layout and verifies an offline copy of the complete index. No second build is needed for the registry.
+[Noticeflow CI](../.github/workflows/noticeflow-ci.yml) runs on pull requests and pushes to `main`. Native amd64 and arm64 runners test the source, then load each archived image and check non-root startup, database backup and persistent restart without outbound networking. Skopeo imports the two tested archives into an OCI layout and verifies an offline copy of the complete index. No second build is needed for the registry.
 
-Dispatch [Publish Noticeflow](../../../.github/workflows/publish-noticeflow.yml) from `main` with the exact `version`. Leave `publish` off to rehearse either path without writing Git tags, releases or packages. Neither path deploys a container.
+Dispatch [Publish Noticeflow](../.github/workflows/publish-noticeflow.yml) from `main` with the exact `version`. Leave `publish` off to rehearse either path without writing Git tags, releases or packages. Neither path deploys a container.
 
-- **New release** — First commit the prepared version, lockfile, both filed changelogs and root index entries following the [release rules](../../../docs/versioning-and-release.md). Enable `publish` and leave `registry_only` off. The workflow checks the current main tip, pushes an annotated tag, attaches both tested bundles and checksums to a draft, downloads and verifies all four files, then publishes the release and its GHCR index.
-- **GHCR only** — Enable `registry_only` for an existing published version. This checks the annotated tag, recovers the matching release assets by digest and skips the GitHub Release writer. Only the missing `0.1.0` arm64 image is built from the tagged source. Enable `publish` to upload the index under the exact version. A different existing digest fails the run.
+- **New release** — Update the package version, lockfile, MCP server version, README examples and both changelogs. Move pending changes under the new dated section and leave `[Unreleased]` empty. Merge to `main` and verify CI. Enable `publish` and leave `registry_only` off. The workflow checks the current main tip, pushes an annotated tag, attaches both tested bundles and checksums to a draft, downloads and verifies all four files, then publishes the release and its GHCR index.
+- **GHCR only** — Enable `registry_only` for an existing published version. This checks the annotated tag, recovers the matching release assets by digest and skips the GitHub Release writer. Both platform archives must already exist. The original `0.1.0` version is reserved and can only be checked anonymously. Enable `publish` to upload the index under the exact version. A different existing digest fails the run.
 
 If interrupted, inspect the tag and draft before retrying. A matching annotated tag can be reused. Preserve published assets. For a failed registry step, re-run the failed job with its original OCI artifact. For the first publication, the owner must make the [GHCR package public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) once. To verify anonymous pulls, run **Noticeflow CI** with `registry_version` and the published index `digest`. Both native runners check the version mapping and run the pinned image.
 
-## Maintain the package page
+## Package access and historical releases
 
-The [GHCR package](https://github.com/Vamdawn/noticeflow/pkgs/container/noticeflow) displays the root README of its linked [documentation repository](https://github.com/Vamdawn/noticeflow). Edit the [English](../README.md) and [Chinese](../README.zh-CN.md) guides in `ai-forge`. After merging a documentation change, run [Sync Noticeflow README](https://github.com/Vamdawn/noticeflow/actions/workflows/sync-readme.yml) on `main` in the documentation repository. It copies both guides and the license, resolving local support links back to the source repository.
+The [GHCR package](https://github.com/Vamdawn/noticeflow/pkgs/container/noticeflow) displays this repository's [README](../README.md). Maintain the [Chinese translation](../README.zh-CN.md) alongside it. Under **Manage Actions access**, grant `Vamdawn/noticeflow` **Write**. Dispatch [Verify Noticeflow GHCR access](../.github/workflows/verify-noticeflow-access.yml) on `main` to check that GHCR accepts an empty upload. The workflow reports [cancellation](https://github.com/opencontainers/distribution-spec/blob/main/spec.md#cancel-a-blob-upload) separately. It never submits an image, tag or blob.
 
-Keep source code, issues, releases, the OCI source label and the publishing workflow in `Vamdawn/ai-forge`. If the package association changes, check **Manage Actions access** for at least **Write** on `Vamdawn/ai-forge`. Run [Verify Noticeflow GHCR access](../../../.github/workflows/verify-noticeflow-access.yml) from its `main` branch to open and cancel an empty upload using the workflow token. This check writes no image or tag. Verify public reads separately with the anonymous CI run described above.
+The imported history records the corresponding original commit in each `Source-commit` trailer. The [first release](https://github.com/Vamdawn/ai-forge/releases/tag/noticeflow%400.1.0), its annotated tag and image labels still identify `Vamdawn/ai-forge` at `a2e9cfd3b117412ce5cb955d6bf427648eac8805`. Verify that image using `registry_version=0.1.0` and `digest=sha256:0d24f78f7cebe152a5fc60b80f87c1561f9a08771ea5632dc52c4446624d2762`. Every new release uses `Vamdawn/noticeflow` for the tag, downloadable bundles and OCI source metadata.
 
 ## Deployment record
 
@@ -61,7 +63,7 @@ Refresh this record from running containers before each update. Image tags and c
 
 ## Select and verify the source
 
-1. Commit the intended change and resolve the target to a full Git commit SHA. In a clean checkout of that commit, run the asset's `npm ci --ignore-scripts`, `npm run typecheck`, `npm test`, and `npm run build`, plus the repository documentation checks.
+1. Commit the intended change and resolve the target to a full Git commit SHA. In a clean checkout of that commit, run `npm ci --ignore-scripts`, `npm run typecheck`, `npm test`, and `npm run build`. The test suite includes documentation checks.
 2. Review changes since the deployed revision, especially configuration validation, database migrations, encryption, authorization storage, and the Dockerfile. Establish database rollback compatibility before switching; an unknown deployed revision requires image/source evidence rather than assuming the server's cached checkout is current.
 3. Confirm the deployment platform and available disk space. Keep one application instance and retain the current database, data key, issuer URL, routing configuration, proxy settings, networks, mounts, port bindings, healthcheck, and restart policy. Allow sufficient time for graceful shutdown; the normal HTTP drain deadline is 12 seconds, so 30 seconds is a suitable starting stop timeout.
 
@@ -70,7 +72,7 @@ Refresh this record from running containers before each update. Image tags and c
 Run from the repository root with `TARGET_COMMIT`, `PLATFORM`, and a new `BUNDLE_DIRECTORY` set from the private deployment record:
 
 ```sh
-node mcp/noticeflow/scripts/build-image.ts \
+node scripts/build-image.ts \
   "$TARGET_COMMIT" "$PLATFORM" "$BUNDLE_DIRECTORY"
 ```
 

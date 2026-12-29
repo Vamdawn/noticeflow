@@ -10,8 +10,9 @@ import subprocess
 import tarfile
 import tempfile
 
-from release_assets import ARCHES, DIGEST, VERSION, digest, require, source, verify
+from release_assets import ARCHES, DIGEST, VERSION, digest, require, require_publishable, source, verify
 
+SOURCE = "https://github.com/Vamdawn/noticeflow"
 IMAGE = "ghcr.io/vamdawn/noticeflow"
 REF = "org.opencontainers.image.ref.name"
 INDEX = "application/vnd.oci.image.index.v1+json"
@@ -45,13 +46,14 @@ def assemble(root, version, revision):
         platform = {"os": "linux", "architecture": arch}
         require(all(config.get(k) == v for k, v in platform.items())
                 and config["config"]["User"] == "node"
+                and config["config"]["Labels"]["org.opencontainers.image.source"] == SOURCE
                 and config["config"]["Labels"]["org.opencontainers.image.revision"] == revision,
                 "IMAGE_IDENTITY")
         manifests.append(dict(mediaType=MANIFEST, size=desc["size"], digest=desc["digest"], platform=platform))
     index = {
         "schemaVersion": 2, "mediaType": INDEX, "manifests": manifests,
         "annotations": {
-            "org.opencontainers.image.source": "https://github.com/Vamdawn/ai-forge",
+            "org.opencontainers.image.source": SOURCE,
             "org.opencontainers.image.description": "Noticeflow remote MCP notification server",
             "org.opencontainers.image.licenses": "MIT",
             "org.opencontainers.image.revision": revision,
@@ -99,6 +101,7 @@ def remote_digest(ref):
 
 
 def publish(root, version, key):
+    require_publishable(version)
     ref = f"docker://{IMAGE}:{version}"
     current = remote_digest(ref)
     if current is not None:
@@ -127,7 +130,8 @@ def main():
         raw = subprocess.check_output(["skopeo", "inspect", "--raw", f"oci:{args.layout}:{args.version}"])
         require(sha(raw) == key, "INDEX_DIGEST_MISMATCH")
         annotations = json.loads(raw)["annotations"]
-        require(annotations["org.opencontainers.image.version"] == args.version and
+        require(annotations["org.opencontainers.image.source"] == SOURCE and
+                annotations["org.opencontainers.image.version"] == args.version and
                 annotations["org.opencontainers.image.revision"] == source(args.version, True), "TAG_CONFLICT")
         publish(args.layout, args.version, key)
     print(f"{IMAGE}@{key}")
