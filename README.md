@@ -2,7 +2,7 @@
 
 English | [简体中文](https://github.com/Vamdawn/noticeflow/blob/main/README.zh-CN.md)
 
-Noticeflow is an experimental, self-hosted [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that sends notifications to WeCom and Feishu group chats. The server runs on Node.js 24 and exposes one tool, `submit_notification`, over Streamable HTTP with OAuth.
+Noticeflow is an experimental, self-hosted [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that sends notifications to WeCom and Feishu group chats. It runs on Node.js 24 and uses Streamable HTTP with OAuth.
 
 For example, route a CI failure to both your WeCom and Feishu groups with one call to the `build-failure` topic. Noticeflow keeps webhook credentials on the server, queues one delivery per destination in SQLite and retries transient failures.
 
@@ -52,7 +52,7 @@ Check for `{"process":"ok","database":"ok","worker":"running"}`. Remove `auth.in
 
 [Configure HTTPS and OAuth discovery](https://github.com/Vamdawn/noticeflow/blob/main/docs/operations.md#https-and-oauth), then add `https://notice.example.com/mcp` to your client using your own domain. Sign in and approve the requesting client. To check the connection without sending anything, list tools and look for `submit_notification`.
 
-**Calling the tool sends a real notification.** Use a test chat for these example arguments.
+**`submit_notification` sends a real notification.** Use a test chat for these example arguments.
 
 ```json
 {
@@ -62,7 +62,7 @@ Check for `{"process":"ok","database":"ok","worker":"running"}`. Remove `auth.in
 }
 ```
 
-An `accepted` response means all deliveries have been queued. Each call creates a new notification, so check the returned `notificationId` before resubmitting.
+An `accepted` response means all deliveries have been queued. On `0.1.0`, every call creates a notification. Operators can inspect a `notificationId` with the command below. The upcoming `0.2.0` adds [safe retries and status lookup](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.md).
 
 ```sh
 docker exec noticeflow node dist/main.js tasks list \

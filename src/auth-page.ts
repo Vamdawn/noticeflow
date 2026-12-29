@@ -155,7 +155,7 @@ export function renderInteractionPage(options: {
   return page(nonce, `
 <div class="identity"><span class="app-glyph">${icon("code")}</span><svg class="bridge" viewBox="0 0 39 20" fill="none" aria-hidden="true"><path d="M3 10h30m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.3"/></svg><span class="service-glyph">${icon("flow")}</span><span class="identity-name">${client} 连接请求</span></div>
 <h1 id="heading">${title}</h1><p class="intro">${intro}</p>
-${limited ? "" : `<section class="permission" aria-label="请求的权限"><span class="permission-icon">${icon("send")}</span><div><strong>发送通知</strong><p>向 Noticeflow 已配置的企业微信群机器人提交通知。</p></div></section>`}
+${limited ? "" : `<section class="permission" aria-label="请求的权限"><span class="permission-icon">${icon("send")}</span><div><strong>发送通知</strong><p>向已配置的企业微信或飞书群提交通知，并查询本客户端提交的通知状态。</p></div></section>`}
 <form method="post" action="${escape(options.action)}"><input type="hidden" name="csrf" value="${escape(csrf)}">
 ${limited ? "" : consent ? `<div class="verified">${icon("check")}管理员身份已验证</div><p class="session-note">允许后，${client} 可以通过此服务发送通知。管理员密码不会提供给 ${client}。</p>` : password}
 <div class="actions">${limited ? "" : `<button type="submit" class="primary" name="approve" value="yes">${consent ? "允许发送通知" : "验证身份"}</button>`}<button type="submit" class="secondary" name="approve" value="no" formnovalidate>取消连接</button></div></form><span id="status" role="status"></span>

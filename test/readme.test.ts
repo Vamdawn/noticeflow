@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../src/config.js";
 import { createFeishu } from "../src/feishu.js";
-import { inputSchema } from "../src/submit.js";
+import { inputSchema, statusSchema } from "../src/submit.js";
 import { createWecom } from "../src/wecom.js";
 
 const config = loadConfig(fileURLToPath(new URL("../config.example.yaml", import.meta.url)));
@@ -33,5 +33,17 @@ for (const file of ["README.md", "README.zh-CN.md"]) {
       const plan = channels[target.channel].prepare(input, target);
       assert.equal(plan.channel, target.channel);
     }
+  });
+}
+
+for (const file of ["notifications.md", "notifications.zh-CN.md"]) {
+  test(file + " shows a valid submission and matching timeout lookup", () => {
+    const doc = readFileSync(new URL("../docs/" + file, import.meta.url), "utf8");
+    const examples = [...doc.matchAll(/```json\n([\s\S]*?)\n```/g)];
+    assert.equal(examples.length, 2);
+    const input = inputSchema.parse(JSON.parse(examples[0][1]));
+    assert.ok(input.requestId);
+    assert.ok(config.topics[input.topic]);
+    assert.deepEqual(statusSchema.parse(JSON.parse(examples[1][1])), { requestId: input.requestId });
   });
 }

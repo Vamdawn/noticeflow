@@ -2,7 +2,7 @@
 
 [English](https://github.com/Vamdawn/noticeflow/blob/main/README.md) | 简体中文
 
-Noticeflow 是一个可自托管的实验性 [MCP（模型上下文协议）](https://modelcontextprotocol.io/) 通知服务，能把消息发送到企业微信和飞书群。服务基于 Node.js 24，通过 Streamable HTTP 和 OAuth 提供一个工具 `submit_notification`。
+Noticeflow 是一个可自托管的实验性 [MCP（模型上下文协议）](https://modelcontextprotocol.io/) 通知服务，能把消息发送到企业微信和飞书群。服务基于 Node.js 24，使用 Streamable HTTP 和 OAuth。
 
 例如，构建失败时，客户端只需向 `build-failure` 主题提交一次通知，服务就会分别为两个群安排投递。Webhook 凭据由服务端保管。Noticeflow 会为每个目的地建立独立的 SQLite 投递任务，遇到临时故障时自动重试。
 
@@ -52,7 +52,7 @@ curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/h
 
 [配置 HTTPS 和 OAuth 发现](https://github.com/Vamdawn/noticeflow/blob/main/docs/operations.zh-CN.md#https-与-oauth)后，将 `https://notice.example.com/mcp` 中的域名换成自己的域名，在客户端添加该地址。登录并确认授权。要在不发消息的情况下验证连接，可以查看工具列表中是否出现 `submit_notification`。
 
-**调用工具会发送真实通知。** 请先在测试群使用以下示例参数。
+**调用 `submit_notification` 会发送真实通知。** 请先在测试群使用以下示例参数。
 
 ```json
 {
@@ -62,7 +62,7 @@ curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/h
 }
 ```
 
-返回 `accepted` 表示所有投递任务都已入队，实际送达还需等待。每次调用都会创建新通知。重复提交前，请用返回的 `notificationId` 查询投递状态。
+返回 `accepted` 表示所有投递任务都已入队。`0.1.0` 的每次成功调用都会创建新通知，管理员可用下方命令查询 `notificationId`。即将发布的 `0.2.0` 增加了[安全重试与状态查询](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.zh-CN.md)。
 
 ```sh
 docker exec noticeflow node dist/main.js tasks list \

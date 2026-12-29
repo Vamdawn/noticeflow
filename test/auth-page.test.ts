@@ -61,6 +61,7 @@ test("connection panel escapes client metadata and nonces all inline assets unde
   assert.doesNotMatch(html, /<img|onerror="|unsafe-inline|https?:\/\/[^" ]+\.(?:js|css)/);
   assert.match(html, /action="\/noticeflow\/interaction\//);
   assert.match(html, /验证身份/);
+  assert.match(html, /查询本客户端提交的通知状态/);
   assert.match(html, /查看连接详情/);
   assert.match(html, /https:\/\/notice.example.com\/noticeflow\/mcp/);
   assert.match(html, /autocomplete="current-password"/);

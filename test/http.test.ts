@@ -497,7 +497,7 @@ for (const mode of ["legacy", { pin: "2026-07-28" }] as const) {
     );
     assert.deepEqual(
       (await client.listTools()).tools.map((tool) => tool.name),
-      ["submit_notification"],
+      ["submit_notification", "get_notification_status"],
     );
     const result = await client.callTool({
       name: "submit_notification",
@@ -606,13 +606,30 @@ for (const mode of ["legacy", { pin: "2026-07-28" }] as const) {
     const tools = await client.listTools();
     assert.deepEqual(
       tools.tools.map((tool) => tool.name),
-      ["submit_notification"],
+      ["submit_notification", "get_notification_status"],
     );
     assert.equal(tools.tools[0].annotations?.idempotentHint, false);
-    const result = await client.callTool({
-      name: "submit_notification",
-      arguments: { topic: "build", title: "MCP title", content: "MCP message" },
-    });
+    assert.equal(tools.tools[1].annotations?.readOnlyHint, true);
+    assert.equal(tools.tools[1].annotations?.openWorldHint, false);
+    assert.match(JSON.stringify(tools.tools[0].inputSchema), /requestId/);
+    const requestId = "mcp-test-key";
+    const args = {
+      requestId,
+      topic: "build",
+      title: "MCP title",
+      content: "MCP message",
+    };
+    const [result, replay] = await Promise.all(
+      [1, 2].map(() =>
+        client.callTool({ name: "submit_notification", arguments: args }),
+      ),
+    );
+    assert.deepEqual(
+      [result.structuredContent, replay.structuredContent]
+        .map((value) => (value as { deduplicated: boolean }).deduplicated)
+        .sort(),
+      [false, true],
+    );
     assert.equal(result.isError, undefined);
     const output = result.structuredContent;
     assert.ok(
@@ -637,7 +654,135 @@ for (const mode of ["legacy", { pin: "2026-07-28" }] as const) {
       },
     });
     assert.equal(invalid.isError, true);
-    assert.match(JSON.stringify(invalid.content), /INVALID_INPUT/);
+    assert.deepEqual(invalid.structuredContent, {
+      status: "rejected",
+      error: "INVALID_INPUT",
+      retryable: false,
+      nextAction: "fix_request",
+    });
+    const status = await client.callTool({
+      name: "get_notification_status",
+      arguments: { requestId },
+    });
+    assert.equal(status.isError, undefined);
+    assert.ok(
+      status.structuredContent &&
+        typeof status.structuredContent === "object" &&
+        "notificationId" in status.structuredContent,
+    );
+    assert.equal(
+      status.structuredContent.notificationId,
+      output.notificationId,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(status),
+      /test-secret|MCP title|MCP message|targetId|mcp-test-key/,
+    );
+    const conflict = await client.callTool({
+      name: "submit_notification",
+      arguments: { ...args, content: "another" },
+    });
+    assert.equal(conflict.isError, true);
+    assert.deepEqual(conflict.structuredContent, {
+      status: "rejected",
+      error: "REQUEST_ID_CONFLICT",
+      retryable: false,
+      nextAction: "check_status",
+    });
+    assert.deepEqual(conflict.content, [
+      { type: "text", text: JSON.stringify(conflict.structuredContent) },
+    ]);
+    const badQuery = await client.callTool({
+      name: "get_notification_status",
+      arguments: { requestId, notificationId: output.notificationId },
+    });
+    assert.equal(badQuery.isError, true);
+    assert.deepEqual(badQuery.structuredContent, invalid.structuredContent);
+    assert.equal(service.store.listTasks().length, 2);
+    const failure = t.mock.method(service.store, "accept", () => {
+      throw new Error("private SQL detail");
+    });
+    for (const withKey of [true, false]) {
+      const unknown = await client.callTool({
+        name: "submit_notification",
+        arguments: {
+          topic: "build",
+          title: "test",
+          content: "body",
+          ...(withKey ? { requestId: "lost" } : {}),
+        },
+      });
+      assert.equal(unknown.isError, true);
+      assert.deepEqual(unknown.structuredContent, {
+        status: "unknown",
+        error: "INTERNAL_ERROR",
+        retryable: false,
+        nextAction: withKey ? "check_status" : "contact_operator",
+      });
+      assert.doesNotMatch(JSON.stringify(unknown), /private SQL detail/);
+    }
+    failure.mock.restore();
+
+    const accept = service.store.accept.bind(service.store);
+    const afterCommit = t.mock.method(
+      service.store,
+      "accept",
+      (...values: Parameters<typeof accept>) => {
+        accept(...values);
+        throw new Error("simulate failure after commit");
+      },
+    );
+    const interrupted = { ...args, requestId: "committed" };
+    const uncertain = await client.callTool({
+      name: "submit_notification",
+      arguments: interrupted,
+    });
+    assert.equal(uncertain.isError, true);
+    assert.deepEqual(uncertain.structuredContent, {
+      status: "unknown",
+      error: "INTERNAL_ERROR",
+      retryable: false,
+      nextAction: "check_status",
+    });
+    afterCommit.mock.restore();
+    const recovered = await client.callTool({
+      name: "get_notification_status",
+      arguments: { requestId: interrupted.requestId },
+    });
+    assert.ok(
+      recovered.structuredContent &&
+        typeof recovered.structuredContent === "object" &&
+        "notificationId" in recovered.structuredContent,
+    );
+    const resolved = await client.callTool({
+      name: "submit_notification",
+      arguments: interrupted,
+    });
+    assert.deepEqual(resolved.structuredContent, {
+      status: "accepted",
+      notificationId: recovered.structuredContent.notificationId,
+      retryable: false,
+      nextAction: "check_status",
+      deduplicated: true,
+    });
+    assert.equal(service.store.listTasks().length, 4);
+    const readFailure = t.mock.method(service.store, "deliveryCounts", () => {
+      throw new Error("private SQL detail");
+    });
+    const unavailable = await client.callTool({
+      name: "get_notification_status",
+      arguments: { requestId },
+    });
+    readFailure.mock.restore();
+    assert.equal(unavailable.isError, true);
+    assert.deepEqual(unavailable.structuredContent, {
+      status: "unknown",
+      error: "INTERNAL_ERROR",
+      retryable: true,
+      nextAction: "retry",
+      retryAfterSeconds: 5,
+    });
+    assert.doesNotMatch(JSON.stringify(unavailable), /private SQL detail/);
   });
 }
 

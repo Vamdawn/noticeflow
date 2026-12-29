@@ -47,6 +47,8 @@ curl -fsS https://notice.example.com/.well-known/oauth-authorization-server/noti
 
 ## 查询和重试投递
 
+客户端可先[查询自己的回执](notifications.zh-CN.md)，再决定如何重试。查询旧通知、检查单个目标的结果及人工恢复请使用以下命令。
+
 用返回的 `notificationId` 通过 [tasks list](../README.zh-CN.md#使用) 查找全部投递任务。`show` 和 `retry` 需要使用单个投递任务的 ID。运维命令只输出元数据。
 
 ```sh
@@ -58,7 +60,7 @@ docker exec noticeflow node dist/main.js backup list --config /run/noticeflow/co
 
 按时间筛选时，给 `tasks list` 传入 UTC 时间，例如 `2026-10-31T00:00:00Z`。`--received-from` 包含起点，`--received-before` 不含终点，均按通知接收时间计算。排除故障后，仅对 `failed_final` 状态的投递将 `tasks show` 换成 `tasks retry`。重试可能导致重复发送。
 
-- 队列最多容纳 1,000 个未完成的任务，最多同时发送四条。每个滚动分钟内，每个客户端最多调用 120 次，每个 Webhook 最多发起 20 次发送。飞书自行执行每秒五次的限制。限流响应可能让同一目的地暂停发送，重启和手动重试也受影响。
+- 队列最多容纳 1,000 个未完成的任务，最多同时发送四条。每个滚动分钟内，每个客户端最多提交 120 次、查询 120 次，每个 Webhook 最多发起 20 次发送。飞书自行执行每秒五次的限制。限流响应可能让同一目的地暂停发送，重启和手动重试也受影响。
 - 临时故障最多记录四次尝试，重试前分别等待 1、5、15 分钟。中断的尝试可能重新执行且不占用次数。已结束任务保留 90 天，未完成任务保留至结束。
 
 ## 备份与停服维护

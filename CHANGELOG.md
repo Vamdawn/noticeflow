@@ -6,11 +6,14 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 ### Added
 
+- Save a `requestId` before calling `submit_notification`. Identical retries by the same client return the original receipt while it is retained. Reusing the ID with different content returns `REQUEST_ID_CONFLICT`.
+- Check acceptance and delivery counts with `get_notification_status` using either ID. Tool results now include `nextAction` and, when appropriate, a retry or polling delay. [Learn when to retry](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.md).
 - Pull one version from GHCR on Linux/amd64 and Linux/arm64 without signing in, or continue deploying offline. New GitHub releases include a bundle and checksum for each platform, keeping the original amd64 filenames.
 - The manual publication workflow tests each image on its native platform and defaults to a rehearsal. An existing release can be published to GHCR separately while preserving its Git tag and assets.
 
 ### Changed
 
+- New notification IDs are opaque and client-bound. Calls without a request ID still create a new notification each time. Older notifications remain available through the CLI. The database schema is unchanged.
 - Source, issues and future releases now live in [Vamdawn/noticeflow](https://github.com/Vamdawn/noticeflow). The [0.1.0 archive](https://github.com/Vamdawn/ai-forge/releases/tag/noticeflow%400.1.0) stays in its original repository. The image address is unchanged.
 - The container package now has a dedicated bilingual Noticeflow guide with a version-matched setup, a sample tool call and links to operations and recovery instructions.
 
