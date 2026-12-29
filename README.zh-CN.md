@@ -13,11 +13,11 @@ Noticeflow 是一个可自托管的实验性 [MCP（模型上下文协议）](ht
 准备一台安装了 Docker 的 Linux 主机（`amd64` 或 `arm64`）、一个 HTTPS 反向代理和一个测试群机器人。Docker 会自动选择对应架构，公开镜像已包含 Node.js。
 
 ```sh
-IMAGE=ghcr.io/vamdawn/noticeflow:0.1.0
+IMAGE=ghcr.io/vamdawn/noticeflow:0.2.0
 docker pull "$IMAGE"
 ```
 
-已有实例请参考[升级和回滚指南](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md)。离线主机可[校验并加载发行包](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md#use-a-published-bundle)，再将 `IMAGE` 设为包中的本地镜像名。`0.1.0` 的离线包仅支持 amd64。
+已有实例请参考[升级和回滚指南](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md)。离线主机可[校验并加载发行包](https://github.com/Vamdawn/noticeflow/blob/main/docs/deployment.md#use-a-published-bundle)，再将 `IMAGE` 设为包中的本地镜像名。请选择对应架构的离线包。
 
 **以下命令仅供首次安装。** 请在同一终端中操作。容器以 UID 1000 运行，请使用相同 UID 的主机账号，或单独为该 UID 授予读取配置和密钥的权限。切勿覆盖已有数据库使用的密钥。
 
@@ -27,7 +27,7 @@ CONF="$HOME/noticeflow-config"
   set -eC
   umask 077
   mkdir "$CONF"
-  curl -fsSL https://raw.githubusercontent.com/Vamdawn/ai-forge/refs/tags/noticeflow@0.1.0/mcp/noticeflow/config.example.yaml > "$CONF/config.yaml"
+  curl -fsSL https://raw.githubusercontent.com/Vamdawn/noticeflow/refs/tags/noticeflow@0.2.0/config.example.yaml > "$CONF/config.yaml"
   openssl rand -base64 32 > "$CONF/data-key"
 )
 ```
@@ -50,19 +50,20 @@ curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/h
 
 确认返回 `{"process":"ok","database":"ok","worker":"running"}`。初始化后，从配置中删除 `auth.initialAdminPassword` 并执行 `docker restart noticeflow`。请将数据密钥与备份分开保管。密钥丢失后，已存的消息和授权将无法恢复。
 
-[配置 HTTPS 和 OAuth 发现](https://github.com/Vamdawn/noticeflow/blob/main/docs/operations.zh-CN.md#https-与-oauth)后，将 `https://notice.example.com/mcp` 中的域名换成自己的域名，在客户端添加该地址。登录并确认授权。要在不发消息的情况下验证连接，可以查看工具列表中是否出现 `submit_notification`。
+[配置 HTTPS 和 OAuth 发现](https://github.com/Vamdawn/noticeflow/blob/main/docs/operations.zh-CN.md#https-与-oauth)后，将 `https://notice.example.com/mcp` 中的域名换成自己的域名，在客户端添加该地址。登录并确认授权。要在不发消息的情况下验证连接，可以查看工具列表中是否出现 `submit_notification` 和 `get_notification_status`。
 
-**调用 `submit_notification` 会发送真实通知。** 请先在测试群使用以下示例参数。
+**调用 `submit_notification` 会发送真实通知。** 请先在测试群验证。每条新通知都要生成并保存一个新的 UUID 作为 `requestId`。
 
 ```json
 {
+  "requestId": "fa190bf3-c55c-4f19-a02f-6dea9f38b515",
   "topic": "build-failure",
   "title": "Build 42 failed",
   "content": "The **API** tests failed. Check the CI log before retrying."
 }
 ```
 
-返回 `accepted` 表示所有投递任务都已入队。`0.1.0` 的每次成功调用都会创建新通知，管理员可用下方命令查询 `notificationId`。即将发布的 `0.2.0` 增加了[安全重试与状态查询](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.zh-CN.md)。
+`accepted` 表示已入队。超时后用原 `requestId` 调用 `get_notification_status`，再按 `nextAction` 处理。重试时保持编号和内容不变。省略编号会失去去重保护。详见[提交、查询与重试](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.zh-CN.md)。管理员也可通过命令行查询。
 
 ```sh
 docker exec noticeflow node dist/main.js tasks list \

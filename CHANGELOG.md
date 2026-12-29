@@ -4,10 +4,12 @@ English | [简体中文](CHANGELOG.zh-CN.md)
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - Save a `requestId` before calling `submit_notification`. Identical retries by the same client return the original receipt while it is retained. Reusing the ID with different content returns `REQUEST_ID_CONFLICT`.
-- Check acceptance and delivery counts with `get_notification_status` using either ID. Tool results now include `nextAction` and, when appropriate, a retry or polling delay. [Learn when to retry](https://github.com/Vamdawn/noticeflow/blob/main/docs/notifications.md).
+- Check acceptance and delivery counts with `get_notification_status` using either ID. Tool results now include `nextAction` and, when appropriate, a retry or polling delay. [Learn when to retry](docs/notifications.md).
 - Pull one version from GHCR on Linux/amd64 and Linux/arm64 without signing in, or continue deploying offline. New GitHub releases include a bundle and checksum for each platform, keeping the original amd64 filenames.
 - The manual publication workflow tests each image on its native platform and defaults to a rehearsal. An existing release can be published to GHCR separately while preserving its Git tag and assets.
 
